@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DesktopFolders.Core.Ipc;
+using DesktopFolders.Core.Models;
 
 namespace DesktopFolders.App.ViewModels;
 
@@ -21,6 +22,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private int _managedFolderCount;
+
+    [ObservableProperty]
+    private PopupIconSize _previewIconSize = PopupIconSize.Medium;
+
+    public IReadOnlyList<PopupIconSize> AvailableIconSizes { get; } =
+        [PopupIconSize.Small, PopupIconSize.Medium, PopupIconSize.Large];
 
     public ObservableCollection<string> IpcLogEntries { get; } = [];
 

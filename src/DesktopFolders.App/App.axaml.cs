@@ -2,13 +2,17 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Styling;
 using Avalonia.Threading;
+using DesktopFolders.Abstractions.Theming;
 using DesktopFolders.App.Services;
 using DesktopFolders.App.ViewModels;
 using DesktopFolders.App.Views;
 using DesktopFolders.Core.Icons;
 using DesktopFolders.Core.Ipc;
+using DesktopFolders.Core.Models;
 using DesktopFolders.Core.Plugins;
+using DesktopFolders.Core.Popup;
 using DesktopFolders.Core.Services;
 using DesktopFolders.Core.Storage;
 using DesktopFolders.Win32.Services;
@@ -19,8 +23,13 @@ public partial class App : Application
 {
     private readonly ConfigStore _configStore = new();
     private readonly MainWindowViewModel _mainViewModel = new();
+    private readonly FolderContentService _folderContentService = new();
+    private readonly DefaultFluentThemeProvider _defaultThemeProvider = new();
 
+    private ShellIconExtractor? _iconExtractor;
     private ManagedFolderService? _managedFolderService;
+    private PluginRegistry _pluginRegistry = PluginRegistry.Empty;
+    private PopupOverlayWindow? _popupWindow;
     private NamedPipeIpcServer? _ipcServer;
     private TrayIcon? _trayIcon;
     private MainWindow? _mainWindow;
@@ -53,9 +62,9 @@ public partial class App : Application
 
         var visibilityService = new FolderVisibilityService();
         var shortcutService = new ShellShortcutService();
-        var iconExtractor = new ShellIconExtractor();
+        _iconExtractor = new ShellIconExtractor();
         var notificationService = new ShellNotificationService();
-        var dynamicIconService = new DynamicIconService(iconExtractor, shortcutService, notificationService);
+        var dynamicIconService = new DynamicIconService(_iconExtractor, shortcutService, notificationService);
         _managedFolderService = new ManagedFolderService(
             _configStore,
             visibilityService,
@@ -63,13 +72,16 @@ public partial class App : Application
             dynamicIconService,
             notificationService);
 
-        PluginRegistry plugins = PluginLoader.LoadFromDirectory(AppPaths.PluginsDirectory);
-        _mainViewModel.LoadedPluginCount = plugins.TotalExtensionCount;
+        _pluginRegistry = PluginLoader.LoadFromDirectory(AppPaths.PluginsDirectory);
+        _mainViewModel.LoadedPluginCount = _pluginRegistry.TotalExtensionCount;
 
-        foreach (string error in plugins.LoadErrors)
+        foreach (string error in _pluginRegistry.LoadErrors)
         {
             _mainViewModel.RecordInfo(error);
         }
+
+        // Pre-warm reusable popup overlay window for instant opens.
+        _popupWindow = new PopupOverlayWindow();
 
         _ = LoadConfigSummaryAsync();
 
@@ -167,7 +179,7 @@ public partial class App : Application
                 break;
 
             case IpcCommandType.OpenPopup:
-                _mainViewModel.StatusText = $"Popup requested for '{message.FolderId ?? "(none)"}' (Phase 3)";
+                _ = OpenManagedFolderPopupAsync(message.FolderId, message.CursorX, message.CursorY);
                 break;
 
             case IpcCommandType.MoveFiles:
@@ -179,6 +191,122 @@ public partial class App : Application
                 _mainViewModel.StatusText = "Ping received";
                 break;
         }
+    }
+
+    public async Task PreviewFolderPopupAsync(string folderPath, PopupIconSize iconSize)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+        {
+            return;
+        }
+
+        var config = await _configStore.LoadAsync();
+        var (cursorX, cursorY) = CursorService.GetCursorPosition();
+        string title = new DirectoryInfo(folderPath).Name;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            ShowPopupForDirectory(
+                folderId: "preview",
+                displayName: string.IsNullOrWhiteSpace(title) ? folderPath : title,
+                folderPath: folderPath,
+                settings: config.Settings,
+                iconSizeOverride: iconSize,
+                cursorX: cursorX,
+                cursorY: cursorY);
+            _mainViewModel.StatusText = $"Previewing popup for '{title}'";
+        });
+    }
+
+    private async Task OpenManagedFolderPopupAsync(string? folderId, int cursorX, int cursorY)
+    {
+        if (string.IsNullOrWhiteSpace(folderId))
+        {
+            _mainViewModel.StatusText = "OpenPopup ignored: missing FolderId";
+            return;
+        }
+
+        var config = await _configStore.LoadAsync();
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        if (folder is null)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = $"Folder '{folderId}' not found in config";
+                _mainViewModel.RecordInfo($"OpenPopup failed: unknown folder '{folderId}'.");
+            });
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            ShowPopupForDirectory(
+                folder.Id,
+                folder.DisplayName,
+                folder.OriginalFolderPath,
+                config.Settings,
+                iconSizeOverride: null,
+                cursorX: cursorX,
+                cursorY: cursorY);
+            _mainViewModel.StatusText = $"Opened popup for '{folder.DisplayName}'";
+        });
+    }
+
+    private void ShowPopupForDirectory(
+        string folderId,
+        string displayName,
+        string folderPath,
+        AppSettings settings,
+        PopupIconSize? iconSizeOverride,
+        int cursorX,
+        int cursorY)
+    {
+        if (_isShuttingDown || _iconExtractor is null)
+        {
+            return;
+        }
+
+        _popupWindow ??= new PopupOverlayWindow();
+        FolderContentSnapshot snapshot = _folderContentService.LoadSnapshot(
+            folderId,
+            displayName,
+            folderPath,
+            settings.MaxVisibleItems);
+
+        bool isDark = ResolveIsDarkMode(settings.ThemeMode);
+        IPopupThemeProvider themeProvider = ResolveThemeProvider(settings.ThemeProviderId);
+        PopupThemeTokens tokens = themeProvider.GetThemeTokens(isDark);
+
+        _popupWindow.ShowForFolder(
+            snapshot,
+            iconSizeOverride ?? settings.PopupIconSize,
+            tokens,
+            cursorX,
+            cursorY,
+            _iconExtractor,
+            _pluginRegistry.PopupActions);
+    }
+
+    private bool ResolveIsDarkMode(AppThemeMode themeMode) => themeMode switch
+    {
+        AppThemeMode.Dark => true,
+        AppThemeMode.Light => false,
+        _ => ActualThemeVariant == ThemeVariant.Dark
+    };
+
+    private IPopupThemeProvider ResolveThemeProvider(string providerId)
+    {
+        foreach (IPopupThemeProvider candidate in _pluginRegistry.ThemeProviders)
+        {
+            if (string.Equals(candidate.Id, providerId, StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+        }
+
+        return _defaultThemeProvider;
     }
 
     private void HandleRestoreAll()
@@ -247,6 +375,8 @@ public partial class App : Application
     private void ShutdownApp(IClassicDesktopStyleApplicationLifetime desktop)
     {
         _isShuttingDown = true;
+        _popupWindow?.AllowCloseForShutdown();
+        _popupWindow?.Close();
         _mainWindow?.AllowCloseForShutdown();
         _mainWindow?.Close();
         CleanupResources();
@@ -256,12 +386,20 @@ public partial class App : Application
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
         _isShuttingDown = true;
+        _popupWindow?.AllowCloseForShutdown();
         _mainWindow?.AllowCloseForShutdown();
         CleanupResources();
     }
 
     private void CleanupResources()
     {
+        if (_popupWindow is not null)
+        {
+            _popupWindow.AllowCloseForShutdown();
+            _popupWindow.Close();
+            _popupWindow = null;
+        }
+
         if (_trayIcon is not null)
         {
             _trayIcon.IsVisible = false;

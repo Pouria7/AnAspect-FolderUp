@@ -4,7 +4,7 @@
         x:Class="DesktopFolders.App.Views.PopupOverlayWindow"
         x:DataType="vm:PopupViewModel"
         Title="FolderUp Popup"
-        SystemDecorations="None"
+        WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
         TransparencyLevelHint="Transparent"
         Background="#01000000"
