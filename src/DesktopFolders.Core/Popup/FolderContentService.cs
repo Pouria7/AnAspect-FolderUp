@@ -51,7 +51,10 @@ public sealed class FolderContentService
             }
 
             bool isDirectory = attrs.HasFlag(FileAttributes.Directory);
-            entries.Add(new PopupItemInfo(path, name, isDirectory));
+            string displayLabel = !isDirectory && IsShortcutExtension(name)
+                ? Path.GetFileNameWithoutExtension(name)
+                : name;
+            entries.Add(new PopupItemInfo(path, displayLabel, isDirectory));
         }
 
         entries.Sort(static (a, b) =>
@@ -71,5 +74,12 @@ public sealed class FolderContentService
             totalCount,
             visible,
             HasOverflow: totalCount > visible.Count);
+    }
+
+    private static bool IsShortcutExtension(string fileName)
+    {
+        string ext = Path.GetExtension(fileName);
+        return string.Equals(ext, ".lnk", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".url", StringComparison.OrdinalIgnoreCase);
     }
 }

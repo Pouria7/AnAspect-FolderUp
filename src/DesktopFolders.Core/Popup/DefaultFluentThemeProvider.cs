@@ -14,15 +14,15 @@ public sealed class DefaultFluentThemeProvider : IPopupThemeProvider
 
     public PopupThemeTokens GetThemeTokens(bool isDarkMode) => isDarkMode
         ? new PopupThemeTokens(
-            BackgroundHex: "#B81C1F27",
-            BorderHex: "#48FFFFFF",
+            BackgroundHex: "#D8191C24",
+            BorderHex: "#4AFFFFFF",
             TextPrimaryHex: "#F6F8FC",
             TextSecondaryHex: "#C2CAD8",
             HoverHex: "#26FFFFFF",
             CornerRadius: 16)
         : new PopupThemeTokens(
-            BackgroundHex: "#CCF5F7FC",
-            BorderHex: "#321C2230",
+            BackgroundHex: "#E6F6F8FD",
+            BorderHex: "#301C2230",
             TextPrimaryHex: "#181B22",
             TextSecondaryHex: "#505A6B",
             HoverHex: "#18181E2E",

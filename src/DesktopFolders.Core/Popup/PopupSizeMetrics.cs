@@ -19,7 +19,7 @@ public readonly record struct PopupSizeMetrics(
         _ => new PopupSizeMetrics(IconSize: 44, TileWidth: 92, TileHeight: 94, Columns: 4, CardWidth: 420)
     };
 
-    public double EstimateCardHeight(int itemCount, double maxGridHeight = 380)
+    public double EstimateCardHeight(int itemCount, double maxGridHeight = 416)
     {
         const double headerAndFooterAndPadding = 122; // header + padding + footer + borders
         if (itemCount <= 0)
