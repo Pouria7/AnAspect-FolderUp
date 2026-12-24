@@ -6,8 +6,10 @@ using Avalonia.Threading;
 using DesktopFolders.App.Services;
 using DesktopFolders.App.ViewModels;
 using DesktopFolders.App.Views;
+using DesktopFolders.Core.Icons;
 using DesktopFolders.Core.Ipc;
 using DesktopFolders.Core.Plugins;
+using DesktopFolders.Core.Services;
 using DesktopFolders.Core.Storage;
 using DesktopFolders.Win32.Services;
 
@@ -18,6 +20,7 @@ public partial class App : Application
     private readonly ConfigStore _configStore = new();
     private readonly MainWindowViewModel _mainViewModel = new();
 
+    private ManagedFolderService? _managedFolderService;
     private NamedPipeIpcServer? _ipcServer;
     private TrayIcon? _trayIcon;
     private MainWindow? _mainWindow;
@@ -47,6 +50,18 @@ public partial class App : Application
     {
         AppPaths.EnsureDirectoriesExist();
         _mainViewModel.ConfigPath = _configStore.ConfigFilePath;
+
+        var visibilityService = new FolderVisibilityService();
+        var shortcutService = new ShellShortcutService();
+        var iconExtractor = new ShellIconExtractor();
+        var notificationService = new ShellNotificationService();
+        var dynamicIconService = new DynamicIconService(iconExtractor, shortcutService, notificationService);
+        _managedFolderService = new ManagedFolderService(
+            _configStore,
+            visibilityService,
+            shortcutService,
+            dynamicIconService,
+            notificationService);
 
         PluginRegistry plugins = PluginLoader.LoadFromDirectory(AppPaths.PluginsDirectory);
         _mainViewModel.LoadedPluginCount = plugins.TotalExtensionCount;
@@ -168,8 +183,37 @@ public partial class App : Application
 
     private void HandleRestoreAll()
     {
-        _mainViewModel.StatusText = "Restore All Folders invoked (folder unhiding arrives in Phase 2)";
-        _mainViewModel.RecordInfo("Restore All Folders placeholder triggered.");
+        _ = RestoreAllFoldersAsync();
+    }
+
+    private async Task RestoreAllFoldersAsync()
+    {
+        if (_managedFolderService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            int restored = await _managedFolderService.RestoreAllFoldersAsync();
+            var config = await _configStore.LoadAsync();
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.ManagedFolderCount = config.Folders.Count;
+                _mainViewModel.StatusText = restored > 0
+                    ? $"Restored {restored} folder(s)"
+                    : "No managed folders to restore";
+                _mainViewModel.RecordInfo($"Restore All Folders completed ({restored} restored).");
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Restore All failed";
+                _mainViewModel.RecordInfo($"Restore All error: {ex.Message}");
+            });
+        }
     }
 
     private void ShowMainWindow()
