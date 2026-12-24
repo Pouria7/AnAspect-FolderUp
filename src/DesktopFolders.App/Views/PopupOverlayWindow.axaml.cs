@@ -14,30 +14,33 @@ using DesktopFolders.Core.Icons;
 using DesktopFolders.Core.Models;
 using DesktopFolders.Core.Popup;
 using DesktopFolders.Core.Services.Platform;
+using DesktopFolders.Win32.Services;
 
 namespace DesktopFolders.App.Views;
 
 /// <summary>
-/// Full-screen transparent overlay window hosting the instant dynamic folder popup card.
-/// Uses a deterministic, interruptible Stopwatch-driven animation loop for smooth open/close motion.
+/// Card-sized borderless Windows 11 Acrylic backdrop window for dynamic folder popups.
+/// Uses DWM rounded corners, smooth Stopwatch-driven open/close motion, and zero-leak icon cleanup.
 /// </summary>
 public partial class PopupOverlayWindow : Window
 {
-    private const double OpenDurationMs = 210.0;
-    private const double CloseDurationMs = 115.0;
+    private const double OpenDurationMs = 200.0;
+    private const double CloseDurationMs = 110.0;
 
     private readonly PopupViewModel _viewModel = new();
-    private readonly ScaleTransform _cardScale = new(1, 1);
-    private readonly TranslateTransform _cardTranslate = new(0, 0);
+    private readonly ScaleTransform _contentScale = new(1, 1);
     private readonly DispatcherTimer _animationTimer;
     private readonly Stopwatch _animationStopwatch = new();
 
     private CancellationTokenSource? _iconLoadCts;
     private IReadOnlyList<IPopupItemAction> _pluginActions = [];
     private AnimationMode _animationMode = AnimationMode.None;
+    private int _targetPixelX;
+    private int _targetPixelY;
+    private double _activeScaling = 1.0;
     private double _animStartOpacity;
     private double _animStartScale = 1.0;
-    private double _animStartOffsetY;
+    private int _animStartPixelY;
     private bool _isOpening;
     private bool _isClosingAnimated;
     private bool _allowClose;
@@ -53,11 +56,7 @@ public partial class PopupOverlayWindow : Window
     {
         InitializeComponent();
         DataContext = _viewModel;
-
-        PopupCard.RenderTransform = new TransformGroup
-        {
-            Children = { _cardScale, _cardTranslate }
-        };
+        ContentHost.RenderTransform = _contentScale;
 
         _animationTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -97,9 +96,10 @@ public partial class PopupOverlayWindow : Window
 
         PopupSizeMetrics metrics = _viewModel.LoadSnapshot(snapshot, iconSize, tokens);
         Resources["PopupHoverBrush"] = _viewModel.HoverBrush;
+        Width = metrics.CardWidth;
 
         Screen? screen = Screens.ScreenFromPoint(new PixelPoint(cursorX, cursorY)) ?? Screens.Primary;
-        double scaling = screen?.Scaling ?? 1.0;
+        _activeScaling = screen?.Scaling ?? 1.0;
         var screenBounds = screen is not null
             ? new ScreenRect(screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height)
             : new ScreenRect(0, 0, 1920, 1080);
@@ -107,35 +107,32 @@ public partial class PopupOverlayWindow : Window
             ? new ScreenRect(screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height)
             : screenBounds;
 
-        Position = new PixelPoint(screenBounds.X, screenBounds.Y);
-        Width = screenBounds.Width / scaling;
-        Height = screenBounds.Height / scaling;
-
         double estimatedHeight = metrics.EstimateCardHeight(snapshot.VisibleItems.Count);
         PopupPlacement placement = PopupPositionCalculator.Calculate(
             cursorX,
             cursorY,
             screenBounds,
             workingArea,
-            scaling,
+            _activeScaling,
             metrics.CardWidth,
             estimatedHeight);
 
-        Canvas.SetLeft(PopupCard, placement.Left);
-        Canvas.SetTop(PopupCard, placement.Top);
+        _targetPixelX = screenBounds.X + (int)Math.Round(placement.Left * _activeScaling);
+        _targetPixelY = screenBounds.Y + (int)Math.Round(placement.Top * _activeScaling);
 
-        // Prepare initial frame BEFORE Show() so the first rendered frame starts cleanly.
-        ApplyCardTransform(opacity: 0.0, scale: 0.88, offsetY: 16.0);
+        int startOffsetPx = (int)Math.Round(14.0 * _activeScaling);
+        ApplyWindowFrame(opacity: 0.0, scale: 0.95, pixelY: _targetPixelY + startOffsetPx);
 
         if (!IsVisible)
         {
             Show();
         }
 
+        ApplyNativeRoundedCorners();
         Activate();
         Focus();
 
-        // Start animation on the next render cycle so DWM presents frame 0 smoothly.
+        // Start animation on the next render tick so DWM presents frame 0 cleanly with blur active.
         Dispatcher.UIThread.Post(() =>
         {
             _isOpening = false;
@@ -145,7 +142,7 @@ public partial class PopupOverlayWindow : Window
             }
         }, DispatcherPriority.Render);
 
-        StartIconLoading(iconExtractor, (int)Math.Ceiling(metrics.IconSize * scaling));
+        StartIconLoading(iconExtractor, (int)Math.Ceiling(metrics.IconSize * _activeScaling));
     }
 
     public void Dismiss(bool immediate = false)
@@ -199,22 +196,18 @@ public partial class PopupOverlayWindow : Window
         base.OnClosing(e);
     }
 
+    private void ApplyNativeRoundedCorners()
+    {
+        IntPtr hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        WindowBackdropHelper.ApplyRoundedCorners(hwnd);
+    }
+
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
         if (!_isOpening && !_isClosingAnimated && IsVisible)
         {
             Dismiss();
         }
-    }
-
-    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        Dismiss();
-    }
-
-    private void OnCardPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        e.Handled = true;
     }
 
     private void OnItemButtonClick(object? sender, RoutedEventArgs e)
@@ -301,9 +294,9 @@ public partial class PopupOverlayWindow : Window
         _animationMode = AnimationMode.Opening;
         _isClosingAnimated = false;
         _animStartOpacity = 0.0;
-        _animStartScale = 0.88;
-        _animStartOffsetY = 16.0;
-        ApplyCardTransform(_animStartOpacity, _animStartScale, _animStartOffsetY);
+        _animStartScale = 0.95;
+        _animStartPixelY = _targetPixelY + (int)Math.Round(14.0 * _activeScaling);
+        ApplyWindowFrame(_animStartOpacity, _animStartScale, _animStartPixelY);
         _animationStopwatch.Restart();
         _animationTimer.Start();
     }
@@ -315,9 +308,9 @@ public partial class PopupOverlayWindow : Window
         PopupCard.IsHitTestVisible = false;
         CancelIconLoading();
 
-        _animStartOpacity = PopupCard.Opacity;
-        _animStartScale = _cardScale.ScaleX;
-        _animStartOffsetY = _cardTranslate.Y;
+        _animStartOpacity = Opacity;
+        _animStartScale = _contentScale.ScaleX;
+        _animStartPixelY = Position.Y;
         _animationStopwatch.Restart();
         _animationTimer.Start();
     }
@@ -329,18 +322,17 @@ public partial class PopupOverlayWindow : Window
         if (_animationMode == AnimationMode.Opening)
         {
             double t = Math.Clamp(elapsed / OpenDurationMs, 0.0, 1.0);
-            double easedOpacity = EaseOutCubic(t);
-            double easedMotion = EaseOutBackSoft(t);
+            double eased = EaseOutCubic(t);
 
-            double opacity = Lerp(0.0, 1.0, easedOpacity);
-            double scale = Lerp(0.88, 1.0, easedMotion);
-            double offsetY = Lerp(16.0, 0.0, easedMotion);
+            double opacity = Lerp(0.0, 1.0, eased);
+            double scale = Lerp(0.95, 1.0, EaseOutBackSoft(t));
+            int pixelY = (int)Math.Round(Lerp(_animStartPixelY, _targetPixelY, eased));
 
-            ApplyCardTransform(opacity, scale, offsetY);
+            ApplyWindowFrame(opacity, scale, pixelY);
 
             if (t >= 1.0)
             {
-                ApplyCardTransform(1.0, 1.0, 0.0);
+                ApplyWindowFrame(1.0, 1.0, _targetPixelY);
                 StopAnimation();
             }
         }
@@ -349,11 +341,12 @@ public partial class PopupOverlayWindow : Window
             double t = Math.Clamp(elapsed / CloseDurationMs, 0.0, 1.0);
             double eased = EaseInCubic(t);
 
+            int dropTargetY = _animStartPixelY + (int)Math.Round(8.0 * _activeScaling);
             double opacity = Lerp(_animStartOpacity, 0.0, eased);
-            double scale = Lerp(_animStartScale, 0.93, eased);
-            double offsetY = Lerp(_animStartOffsetY, 8.0, eased);
+            double scale = Lerp(_animStartScale, 0.96, eased);
+            int pixelY = (int)Math.Round(Lerp(_animStartPixelY, dropTargetY, eased));
 
-            ApplyCardTransform(opacity, scale, offsetY);
+            ApplyWindowFrame(opacity, scale, pixelY);
 
             if (t >= 1.0)
             {
@@ -388,12 +381,12 @@ public partial class PopupOverlayWindow : Window
         _animationMode = AnimationMode.None;
     }
 
-    private void ApplyCardTransform(double opacity, double scale, double offsetY)
+    private void ApplyWindowFrame(double opacity, double scale, int pixelY)
     {
-        PopupCard.Opacity = Math.Clamp(opacity, 0.0, 1.0);
-        _cardScale.ScaleX = scale;
-        _cardScale.ScaleY = scale;
-        _cardTranslate.Y = offsetY;
+        Opacity = Math.Clamp(opacity, 0.0, 1.0);
+        _contentScale.ScaleX = scale;
+        _contentScale.ScaleY = scale;
+        Position = new PixelPoint(_targetPixelX, pixelY);
     }
 
     private static double Lerp(double from, double to, double t) => from + ((to - from) * t);
@@ -406,10 +399,9 @@ public partial class PopupOverlayWindow : Window
 
     private static double EaseInCubic(double t) => t * t * t;
 
-    // Gentle overshoot (~1.015 peak) for a snappy Windows 11-style pop-in feel.
     private static double EaseOutBackSoft(double t)
     {
-        const double c1 = 0.85;
+        const double c1 = 0.75;
         const double c3 = c1 + 1.0;
         double u = t - 1.0;
         return 1.0 + (c3 * u * u * u) + (c1 * u * u);

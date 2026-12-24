@@ -14,17 +14,17 @@ public sealed class DefaultFluentThemeProvider : IPopupThemeProvider
 
     public PopupThemeTokens GetThemeTokens(bool isDarkMode) => isDarkMode
         ? new PopupThemeTokens(
-            BackgroundHex: "#F01C1F27",
+            BackgroundHex: "#B81C1F27",
             BorderHex: "#48FFFFFF",
             TextPrimaryHex: "#F6F8FC",
-            TextSecondaryHex: "#B8C0D0",
-            HoverHex: "#24FFFFFF",
+            TextSecondaryHex: "#C2CAD8",
+            HoverHex: "#26FFFFFF",
             CornerRadius: 16)
         : new PopupThemeTokens(
-            BackgroundHex: "#F5F8F9FD",
-            BorderHex: "#2E1C2230",
+            BackgroundHex: "#CCF5F7FC",
+            BorderHex: "#321C2230",
             TextPrimaryHex: "#181B22",
-            TextSecondaryHex: "#586274",
-            HoverHex: "#14181E2E",
+            TextSecondaryHex: "#505A6B",
+            HoverHex: "#18181E2E",
             CornerRadius: 16);
 }
