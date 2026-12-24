@@ -1,20 +1,36 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using Avalonia.Controls;
+using Avalonia.Platform;
 
 namespace DesktopFolders.App.Services;
 
 /// <summary>
-/// Generates a clean programmatic Windows 11-style 2x2 grid folder icon for the System Tray
-/// without requiring external binary assets.
+/// Loads the custom FolderUp app icon from embedded Avalonia resources, falling back to a
+/// programmatic icon if the resource cannot be opened.
 /// </summary>
 public static class TrayIconFactory
 {
+    private static readonly Uri AppIconUri = new("avares://DesktopFolders.App/Assets/app-icon.png");
+
     public static WindowIcon CreateDefaultIcon()
     {
+        try
+        {
+            if (AssetLoader.Exists(AppIconUri))
+            {
+                using Stream stream = AssetLoader.Open(AppIconUri);
+                return new WindowIcon(stream);
+            }
+        }
+        catch
+        {
+            // Fall back to programmatic icon below.
+        }
+
         byte[] pngBytes = BuildTrayIconPng(size: 32);
-        using var stream = new MemoryStream(pngBytes);
-        return new WindowIcon(stream);
+        using var fallbackStream = new MemoryStream(pngBytes);
+        return new WindowIcon(fallbackStream);
     }
 
     private static byte[] BuildTrayIconPng(int size)

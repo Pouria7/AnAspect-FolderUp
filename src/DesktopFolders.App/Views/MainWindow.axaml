@@ -4,6 +4,7 @@
         x:Class="DesktopFolders.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="AnAspect FolderUp"
+        Icon="avares://DesktopFolders.App/Assets/app-icon.ico"
         Width="720"
         Height="480"
         MinWidth="560"
