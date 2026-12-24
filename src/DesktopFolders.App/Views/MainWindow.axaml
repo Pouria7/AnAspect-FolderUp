@@ -1,0 +1,74 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DesktopFolders.App.ViewModels"
+        x:Class="DesktopFolders.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="AnAspect FolderUp"
+        Width="720"
+        Height="480"
+        MinWidth="560"
+        MinHeight="380"
+        WindowStartupLocation="CenterScreen">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="14">
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="AnAspect FolderUp"
+                       FontSize="22"
+                       FontWeight="SemiBold" />
+            <TextBlock Text="Phase 1 — Background System Tray Host &amp; Named Pipe IPC"
+                       FontSize="13"
+                       Opacity="0.72" />
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Padding="14"
+                CornerRadius="8"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
+            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="6">
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Status:" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding StatusText}" />
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="IPC Pipe:" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PipeName}" FontFamily="Consolas" FontSize="12" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Config:" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ConfigPath}" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis" />
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="State:" FontWeight="SemiBold" />
+                <TextBlock Grid.Row="3" Grid.Column="1">
+                    <TextBlock.Text>
+                        <MultiBinding StringFormat="{}{0} managed folders, {1} plugin extensions loaded">
+                            <Binding Path="ManagedFolderCount" />
+                            <Binding Path="LoadedPluginCount" />
+                        </MultiBinding>
+                    </TextBlock.Text>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="2" LastChildFill="True">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <TextBlock Text="Live IPC Event Log" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Content="Clear"
+                        Command="{Binding ClearLogCommand}"
+                        DockPanel.Dock="Right"
+                        HorizontalAlignment="Right"
+                        Padding="12,4" />
+            </DockPanel>
+            <Border CornerRadius="8"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                <ListBox ItemsSource="{Binding IpcLogEntries}"
+                         FontFamily="Consolas"
+                         FontSize="12"
+                         Padding="4" />
+            </Border>
+        </DockPanel>
+
+        <TextBlock Grid.Row="3"
+                   Text="Closing this window keeps FolderUp running in the System Tray. Use the tray menu → Exit to quit."
+                   FontSize="12"
+                   Opacity="0.65" />
+    </Grid>
+</Window>
