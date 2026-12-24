@@ -97,7 +97,7 @@ public partial class App : Application
         WireViewModelHandlers();
 
         // Pre-warm reusable popup window for instant opens.
-        _popupWindow = new PopupOverlayWindow();
+        _popupWindow = CreatePopupWindow();
 
         _ = LoadConfigSummaryAsync();
 
@@ -753,9 +753,112 @@ public partial class App : Application
                 config.Settings,
                 iconSizeOverride: null,
                 cursorX: cursorX,
-                cursorY: cursorY);
+                cursorY: cursorY,
+                customItemOrder: folder.CustomItemOrder);
             _mainViewModel.StatusText = $"Opened popup for '{folder.DisplayName}'";
         });
+    }
+
+    private PopupOverlayWindow CreatePopupWindow() => new()
+    {
+        RefreshRequested = RefreshActivePopupAsync,
+        ReorderRequested = ReorderPopupItemAsync,
+        ExternalFilesDropped = DropFilesIntoPopupAsync,
+        ItemDraggedOut = HandlePopupItemDraggedOutAsync
+    };
+
+    private async Task RefreshActivePopupAsync(string folderId)
+    {
+        await HandleWatchedFolderChangedAsync(folderId);
+        await ReloadPopupInPlaceAsync(folderId);
+    }
+
+    private async Task ReorderPopupItemAsync(
+        string folderId,
+        string draggedFileName,
+        string targetFileName,
+        IReadOnlyList<string> currentNames)
+    {
+        if (_managedFolderService is null)
+        {
+            return;
+        }
+
+        AppConfig config = await _configStore.LoadAsync();
+        bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+        bool reordered = await _managedFolderService.ReorderItemAsync(
+            folderId,
+            draggedFileName,
+            targetFileName,
+            currentNames,
+            _pluginRegistry.IconRenderers,
+            isDark);
+
+        if (reordered)
+        {
+            await ReloadPopupInPlaceAsync(folderId);
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Reordered '{draggedFileName}' → '{targetFileName}' in '{folderId}'."));
+        }
+    }
+
+    private async Task DropFilesIntoPopupAsync(string folderId, IReadOnlyList<string> droppedPaths)
+    {
+        await HandleMoveFilesAsync(folderId, droppedPaths);
+        await ReloadPopupInPlaceAsync(folderId);
+    }
+
+    private async Task HandlePopupItemDraggedOutAsync(string folderId)
+    {
+        await HandleWatchedFolderChangedAsync(folderId);
+        await ReloadPopupInPlaceAsync(folderId);
+    }
+
+    private async Task ReloadPopupInPlaceAsync(string folderId)
+    {
+        if (_popupWindow is null || _iconExtractor is null || _isShuttingDown)
+        {
+            return;
+        }
+
+        AppConfig config = await _configStore.LoadAsync();
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        string folderPath;
+        string displayName;
+        IReadOnlyList<string>? customOrder;
+
+        if (folder is not null)
+        {
+            folderPath = folder.OriginalFolderPath;
+            displayName = folder.DisplayName;
+            customOrder = folder.CustomItemOrder;
+        }
+        else if (!string.IsNullOrWhiteSpace(_popupWindow.ViewModel.FolderPath))
+        {
+            folderPath = _popupWindow.ViewModel.FolderPath;
+            displayName = _popupWindow.ViewModel.FolderTitle;
+            customOrder = null;
+        }
+        else
+        {
+            return;
+        }
+
+        FolderContentSnapshot snapshot = _folderContentService.LoadSnapshot(
+            folderId,
+            displayName,
+            folderPath,
+            config.Settings.MaxVisibleItems,
+            customOrder);
+
+        bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+        IPopupThemeProvider themeProvider = ResolveThemeProvider(config.Settings.ThemeProviderId);
+        PopupThemeTokens tokens = themeProvider.GetThemeTokens(isDark);
+
+        Dispatcher.UIThread.Post(() =>
+            _popupWindow?.ReloadInPlace(snapshot, config.Settings.PopupIconSize, tokens, _iconExtractor));
     }
 
     private void ShowPopupForDirectory(
@@ -765,19 +868,21 @@ public partial class App : Application
         AppSettings settings,
         PopupIconSize? iconSizeOverride,
         int cursorX,
-        int cursorY)
+        int cursorY,
+        IReadOnlyList<string>? customItemOrder = null)
     {
         if (_isShuttingDown || _iconExtractor is null)
         {
             return;
         }
 
-        _popupWindow ??= new PopupOverlayWindow();
+        _popupWindow ??= CreatePopupWindow();
         FolderContentSnapshot snapshot = _folderContentService.LoadSnapshot(
             folderId,
             displayName,
             folderPath,
-            settings.MaxVisibleItems);
+            settings.MaxVisibleItems,
+            customItemOrder);
 
         bool isDark = ResolveIsDarkMode(settings.ThemeMode);
         IPopupThemeProvider themeProvider = ResolveThemeProvider(settings.ThemeProviderId);
