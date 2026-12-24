@@ -49,7 +49,7 @@ public sealed class DynamicIconService
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(settings);
 
-        List<IconSourceItem> sourceItems = CollectPreviewItems(folder.OriginalFolderPath);
+        List<IconSourceItem> sourceItems = CollectPreviewItems(folder.OriginalFolderPath, folder.CustomItemOrder);
         IIconLayoutRenderer renderer = ResolveRenderer(settings.IconLayoutRendererId, pluginRenderers);
 
         var frames = new List<RenderedIconResult>(DefaultIconSizes.Length);
@@ -91,18 +91,36 @@ public sealed class DynamicIconService
         return true;
     }
 
-    private List<IconSourceItem> CollectPreviewItems(string folderPath)
+    private List<IconSourceItem> CollectPreviewItems(string folderPath, IReadOnlyList<string>? customItemOrder)
     {
         if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
         {
             return [];
         }
 
+        Dictionary<string, int>? rankMap = null;
+        if (customItemOrder is not null && customItemOrder.Count > 0)
+        {
+            rankMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < customItemOrder.Count; i++)
+            {
+                if (!string.IsNullOrWhiteSpace(customItemOrder[i]))
+                {
+                    rankMap.TryAdd(customItemOrder[i], i);
+                }
+            }
+        }
+
         var items = new List<IconSourceItem>(4);
 
         var entries = Directory.EnumerateFileSystemEntries(folderPath)
             .Where(IsVisiblePreviewEntry)
-            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p =>
+            {
+                string name = Path.GetFileName(p);
+                return rankMap is not null && rankMap.TryGetValue(name, out int rank) ? rank : int.MaxValue;
+            })
+            .ThenBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
             .Take(4);
 
         foreach (string entryPath in entries)

@@ -240,6 +240,65 @@ public sealed class ManagedFolderService
         return cleaned.Trim();
     }
 
+    public async Task<bool> ReorderItemAsync(
+        string folderId,
+        string draggedFileName,
+        string targetFileName,
+        IReadOnlyList<string> currentOrderedNames,
+        IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
+        bool isDarkTheme = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(draggedFileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetFileName);
+
+        if (string.Equals(draggedFileName, targetFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        AppConfig config = await _configStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        if (folder is null)
+        {
+            return false;
+        }
+
+        var updatedOrder = currentOrderedNames
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        int fromIndex = updatedOrder.FindIndex(n => string.Equals(n, draggedFileName, StringComparison.OrdinalIgnoreCase));
+        int toIndex = updatedOrder.FindIndex(n => string.Equals(n, targetFileName, StringComparison.OrdinalIgnoreCase));
+
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex)
+        {
+            return false;
+        }
+
+        string moved = updatedOrder[fromIndex];
+        updatedOrder.RemoveAt(fromIndex);
+        updatedOrder.Insert(toIndex, moved);
+
+        // Preserve any extra ordered entries that were beyond the visible slice.
+        foreach (string existing in folder.CustomItemOrder)
+        {
+            if (!updatedOrder.Contains(existing, StringComparer.OrdinalIgnoreCase))
+            {
+                updatedOrder.Add(existing);
+            }
+        }
+
+        folder.CustomItemOrder = updatedOrder;
+        _iconService.RefreshIcon(folder, config.Settings, pluginRenderers, isDarkTheme);
+        await _configStore.SaveAsync(config, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     public async Task<bool> MarkFolderOrphanedAsync(string folderId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folderId);

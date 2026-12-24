@@ -15,7 +15,8 @@ public sealed class FolderContentService
         string folderId,
         string displayName,
         string folderPath,
-        int maxVisibleItems)
+        int maxVisibleItems,
+        IReadOnlyList<string>? customItemOrder = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
 
@@ -25,7 +26,7 @@ public sealed class FolderContentService
         }
 
         int limit = Math.Max(1, maxVisibleItems);
-        var entries = new List<PopupItemInfo>();
+        var entries = new List<(PopupItemInfo Info, string RawName)>();
 
         foreach (string path in Directory.EnumerateFileSystemEntries(folderPath))
         {
@@ -54,19 +55,31 @@ public sealed class FolderContentService
             string displayLabel = !isDirectory && IsShortcutExtension(name)
                 ? Path.GetFileNameWithoutExtension(name)
                 : name;
-            entries.Add(new PopupItemInfo(path, displayLabel, isDirectory));
+            entries.Add((new PopupItemInfo(path, displayLabel, isDirectory), name));
         }
 
-        entries.Sort(static (a, b) =>
+        Dictionary<string, int>? rankMap = BuildRankMap(customItemOrder);
+
+        entries.Sort((a, b) =>
         {
-            int dirCmp = b.IsDirectory.CompareTo(a.IsDirectory);
+            if (rankMap is not null)
+            {
+                int rankA = rankMap.TryGetValue(a.RawName, out int ra) ? ra : int.MaxValue;
+                int rankB = rankMap.TryGetValue(b.RawName, out int rb) ? rb : int.MaxValue;
+                if (rankA != rankB)
+                {
+                    return rankA.CompareTo(rankB);
+                }
+            }
+
+            int dirCmp = b.Info.IsDirectory.CompareTo(a.Info.IsDirectory);
             return dirCmp != 0
                 ? dirCmp
-                : StringComparer.OrdinalIgnoreCase.Compare(a.DisplayName, b.DisplayName);
+                : StringComparer.OrdinalIgnoreCase.Compare(a.Info.DisplayName, b.Info.DisplayName);
         });
 
         int totalCount = entries.Count;
-        List<PopupItemInfo> visible = totalCount > limit ? entries.GetRange(0, limit) : entries;
+        var visible = entries.Take(limit).Select(e => e.Info).ToList();
         return new FolderContentSnapshot(
             folderId,
             displayName,
@@ -74,6 +87,26 @@ public sealed class FolderContentService
             totalCount,
             visible,
             HasOverflow: totalCount > visible.Count);
+    }
+
+    private static Dictionary<string, int>? BuildRankMap(IReadOnlyList<string>? customItemOrder)
+    {
+        if (customItemOrder is null || customItemOrder.Count == 0)
+        {
+            return null;
+        }
+
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < customItemOrder.Count; i++)
+        {
+            string name = customItemOrder[i];
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                map.TryAdd(name, i);
+            }
+        }
+
+        return map.Count > 0 ? map : null;
     }
 
     private static bool IsShortcutExtension(string fileName)

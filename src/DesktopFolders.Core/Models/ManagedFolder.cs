@@ -22,4 +22,5 @@ public sealed class ManagedFolder
     public ManagedFolderStatus Status { get; set; } = ManagedFolderStatus.Active;
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastIconUpdatedUtc { get; set; }
+    public List<string> CustomItemOrder { get; set; } = [];
 }
