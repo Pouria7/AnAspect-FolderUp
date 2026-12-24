@@ -10,7 +10,7 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 - `src/DesktopFolders.App` — Avalonia UI desktop host living in the System Tray with single-instance Mutex enforcement.
 - `tests/DesktopFolders.Tests` — Unit and IPC integration tests.
 
-## Current Status: Phase 2
+## Current Status: Phase 3
 
 ### Phase 1
 - [x] Solution & project scaffolding (`Abstractions`, `Core`, `Win32`, `App`, `Tests`)
@@ -25,11 +25,17 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 - [x] Content-hashed icon cache-busting, `DynamicIconService`, `ManagedFolderService`, and live `Restore All Folders` tray action
 - [x] Phase 2 unit & integration tests
 
+### Phase 3
+- [x] `FolderContentService`, `PopupPositionCalculator` (cursor-anchored + working-area clamping + multi-monitor DPI), `PopupSizeMetrics`, `DefaultFluentThemeProvider`, `ShellItemLauncher`
+- [x] Transparent full-screen `PopupOverlayWindow` with backdrop click, `Esc`, and focus-loss dismissal + entrance animation + zero-leak icon bitmap disposal
+- [x] `OpenPopup` IPC wiring + **Preview Desktop** / **Pick Folder...** controls in Main Window for human testing
+- [x] Phase 3 unit tests
+
 ## Planned Phases
 
 1. **Phase 1:** Project Setup, Tray Host & IPC (done)
 2. **Phase 2:** Win32 Interop & Dynamic Adaptive Icon Engine (done)
-3. **Phase 3:** Instant Popup Window & Overlay Dismissal (next)
-4. **Phase 4:** Drag & Drop + FileSystemWatchers
+3. **Phase 3:** Instant Popup Window & Overlay Dismissal (done)
+4. **Phase 4:** Drag & Drop + FileSystemWatchers (next)
 5. **Phase 5:** Main Configuration App & Theming
 6. **Phase 6:** Polish, Multi-Monitor DPI & Edge Cases
