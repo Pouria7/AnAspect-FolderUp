@@ -13,9 +13,9 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 ## Current Status: Phase 1
 
 - [x] Solution & project scaffolding (`Abstractions`, `Core`, `Win32`, `App`, `Tests`)
-- [ ] Abstractions, core models, config store, IPC, and plugin loader
-- [ ] Win32 cursor interop & Avalonia System Tray host
-- [ ] Unit & integration tests
+- [x] Abstractions, core models, config store, IPC, and plugin loader
+- [x] Win32 cursor interop & Avalonia System Tray host
+- [x] Unit & integration tests
 
 ## Planned Phases
 
