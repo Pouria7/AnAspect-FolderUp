@@ -1,0 +1,149 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DesktopFolders.App.ViewModels"
+        x:Class="DesktopFolders.App.Views.PopupOverlayWindow"
+        x:DataType="vm:PopupViewModel"
+        Title="FolderUp Popup"
+        SystemDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        TransparencyLevelHint="Transparent"
+        Background="#01000000"
+        Topmost="True"
+        ShowInTaskbar="False"
+        CanResize="False"
+        WindowStartupLocation="Manual">
+    <Window.Resources>
+        <SolidColorBrush x:Key="PopupHoverBrush" Color="#26FFFFFF" />
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="Button.popup-tile">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="4,6" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Button.popup-tile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PopupHoverBrush}" />
+        </Style>
+        <Style Selector="Button.popup-tile:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Opacity" Value="0.82" />
+        </Style>
+
+        <Style Selector="Button.popup-footer">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.popup-footer:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource PopupHoverBrush}" />
+        </Style>
+    </Window.Styles>
+
+    <Canvas x:Name="OverlayCanvas"
+            Background="#01000000"
+            PointerPressed="OnBackdropPointerPressed">
+        <Border x:Name="PopupCard"
+                Width="{Binding CardWidth}"
+                Background="{Binding CardBackground}"
+                BorderBrush="{Binding CardBorder}"
+                BorderThickness="1"
+                CornerRadius="{Binding CardCornerRadius}"
+                BoxShadow="0 14 36 0 #59000000"
+                Padding="12"
+                RenderTransformOrigin="50%,50%"
+                PointerPressed="OnCardPointerPressed">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+                <!-- Header -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,0,4,2">
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding FolderTitle}"
+                               Foreground="{Binding PrimaryTextBrush}"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding ItemCountLabel}"
+                               Foreground="{Binding SecondaryTextBrush}"
+                               FontSize="12"
+                               VerticalAlignment="Center"
+                               Margin="8,0,0,0" />
+                </Grid>
+
+                <!-- Items Grid -->
+                <Panel Grid.Row="1">
+                    <ScrollViewer MaxHeight="380"
+                                  IsVisible="{Binding HasItems}"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding Items}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"
+                                               HorizontalAlignment="Center" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PopupItemViewModel">
+                                    <Button Classes="popup-tile"
+                                            Width="{Binding $parent[Window].((vm:PopupViewModel)DataContext).TileWidth}"
+                                            Height="{Binding $parent[Window].((vm:PopupViewModel)DataContext).TileHeight}"
+                                            Margin="3"
+                                            ToolTip.Tip="{Binding DisplayName}"
+                                            Click="OnItemButtonClick"
+                                            ContextRequested="OnItemContextRequested">
+                                        <StackPanel Spacing="5" HorizontalAlignment="Center">
+                                            <Image Width="{Binding $parent[Window].((vm:PopupViewModel)DataContext).IconSize}"
+                                                   Height="{Binding $parent[Window].((vm:PopupViewModel)DataContext).IconSize}"
+                                                   Source="{Binding IconBitmap}"
+                                                   Stretch="Uniform"
+                                                   HorizontalAlignment="Center" />
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       Foreground="{Binding $parent[Window].((vm:PopupViewModel)DataContext).PrimaryTextBrush}"
+                                                       FontSize="11.5"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       MaxLines="2"
+                                                       LineHeight="14" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <TextBlock Text="This folder is empty"
+                               Foreground="{Binding SecondaryTextBrush}"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="0,28"
+                               IsVisible="{Binding !HasItems}" />
+                </Panel>
+
+                <!-- Footer -->
+                <Border Grid.Row="2"
+                        BorderBrush="{Binding CardBorder}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,6,0,0">
+                    <Button Classes="popup-footer"
+                            Click="OnOpenExplorerClick">
+                        <TextBlock Text="{Binding ShowMoreLabel}"
+                                   Foreground="{Binding SecondaryTextBrush}"
+                                   FontSize="12"
+                                   FontWeight="Medium" />
+                    </Button>
+                </Border>
+            </Grid>
+        </Border>
+    </Canvas>
+</Window>
