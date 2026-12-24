@@ -29,6 +29,7 @@ public partial class App : Application
     private readonly FileDropService _fileDropService = new();
     private readonly FolderWatcherManager _folderWatchers = new();
     private readonly ShortcutWatcherService _shortcutWatcher = new();
+    private readonly RegistryStartupService _startupService = new();
 
     private ShellIconExtractor? _iconExtractor;
     private ManagedFolderService? _managedFolderService;
@@ -51,7 +52,7 @@ public partial class App : Application
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             desktop.ShutdownRequested += OnShutdownRequested;
 
-            InitializeHostServices(desktop);
+            InitializeHostServices();
             InitializeTrayIcon(desktop);
             HandleInitialLaunchArgs();
         }
@@ -59,16 +60,18 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private void InitializeHostServices(IClassicDesktopStyleApplicationLifetime desktop)
+    private void InitializeHostServices()
     {
         AppPaths.EnsureDirectoriesExist();
         _mainViewModel.ConfigPath = _configStore.ConfigFilePath;
+        _mainViewModel.PluginsDirectory = AppPaths.PluginsDirectory;
 
         var visibilityService = new FolderVisibilityService();
         var shortcutService = new ShellShortcutService();
         _iconExtractor = new ShellIconExtractor();
         var notificationService = new ShellNotificationService();
         var dynamicIconService = new DynamicIconService(_iconExtractor, shortcutService, notificationService);
+
         _managedFolderService = new ManagedFolderService(
             _configStore,
             visibilityService,
@@ -91,7 +94,9 @@ public partial class App : Application
             _mainViewModel.RecordInfo(error);
         }
 
-        // Pre-warm reusable popup overlay window for instant opens.
+        WireViewModelHandlers();
+
+        // Pre-warm reusable popup window for instant opens.
         _popupWindow = new PopupOverlayWindow();
 
         _ = LoadConfigSummaryAsync();
@@ -103,6 +108,20 @@ public partial class App : Application
         };
         _ipcServer.Start();
         _mainViewModel.RecordInfo($"Listening on Named Pipe '{_ipcServer.PipeName}'");
+    }
+
+    private void WireViewModelHandlers()
+    {
+        _mainViewModel.ConvertFolderHandler = ConvertFolderAsync;
+        _mainViewModel.RefreshFolderIconHandler = RefreshFolderIconFromUiAsync;
+        _mainViewModel.RenameFolderHandler = RenameFolderAsync;
+        _mainViewModel.RestoreFolderHandler = RestoreSingleFolderAsync;
+        _mainViewModel.RecreateShortcutHandler = RecreateShortcutAsync;
+        _mainViewModel.PreviewFolderHandler = PreviewFolderPopupAsync;
+        _mainViewModel.RestoreAllHandler = RestoreAllFoldersAsync;
+        _mainViewModel.SaveSettingsHandler = SaveSettingsAsync;
+        _mainViewModel.ToggleStartupHandler = ToggleStartupAsync;
+        _mainViewModel.RefreshDesktopCandidatesHandler = () => _ = RefreshUiStateAsync();
     }
 
     private async Task LoadConfigSummaryAsync()
@@ -120,21 +139,294 @@ public partial class App : Application
                 }
             }
 
-            var config = await _configStore.LoadAsync();
-            SyncWatchers(config.Folders);
+            await RefreshUiStateAsync();
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Failed to load config: {ex.Message}"));
+        }
+    }
 
+    private async Task RefreshUiStateAsync()
+    {
+        AppConfig config = await _configStore.LoadAsync();
+        SyncWatchers(config.Folders);
+        IReadOnlyList<DesktopCandidateViewModel> candidates = ScanDesktopCandidates(config.Folders);
+        bool startupEnabled = _startupService.IsEnabled();
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            ApplyThemeMode(config.Settings.ThemeMode);
+            _mainViewModel.LoadFromConfig(config, startupEnabled);
+            _mainViewModel.SetDesktopCandidates(candidates);
+            UpdateTrayTooltip(config.Folders);
+        });
+    }
+
+    private void UpdateTrayTooltip(IReadOnlyList<ManagedFolder> folders)
+    {
+        if (_trayIcon is null)
+        {
+            return;
+        }
+
+        int orphanedCount = folders.Count(f => f.Status == ManagedFolderStatus.Orphaned);
+        _trayIcon.ToolTipText = orphanedCount > 0
+            ? $"AnAspect FolderUp — {orphanedCount} orphaned folder(s) need attention"
+            : "AnAspect FolderUp";
+    }
+
+    private static IReadOnlyList<DesktopCandidateViewModel> ScanDesktopCandidates(IReadOnlyList<ManagedFolder> managedFolders)
+    {
+        string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (!Directory.Exists(desktopPath))
+        {
+            return [];
+        }
+
+        var managedPaths = new HashSet<string>(
+            managedFolders.Select(f => Path.GetFullPath(f.OriginalFolderPath).TrimEnd(Path.DirectorySeparatorChar)),
+            StringComparer.OrdinalIgnoreCase);
+
+        var candidates = new List<DesktopCandidateViewModel>();
+
+        foreach (string dir in Directory.EnumerateDirectories(desktopPath))
+        {
+            try
+            {
+                string fullDir = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar);
+                if (managedPaths.Contains(fullDir))
+                {
+                    continue;
+                }
+
+                FileAttributes attrs = File.GetAttributes(fullDir);
+                if ((attrs & (FileAttributes.Hidden | FileAttributes.System)) != 0)
+                {
+                    continue;
+                }
+
+                candidates.Add(new DesktopCandidateViewModel(fullDir, Path.GetFileName(fullDir)));
+            }
+            catch
+            {
+                // Skip unreadable directories.
+            }
+        }
+
+        candidates.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+        return candidates;
+    }
+
+    private async Task ConvertFolderAsync(string folderPath)
+    {
+        if (_managedFolderService is null)
+        {
+            return;
+        }
+
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return;
+        }
+
+        try
+        {
+            string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+
+            ManagedFolder created = await _managedFolderService.ConvertFolderAsync(
+                folderPath,
+                desktopPath,
+                exePath,
+                displayName: null,
+                pluginRenderers: _pluginRegistry.IconRenderers,
+                isDarkTheme: isDark);
+
+            await RefreshUiStateAsync();
             Dispatcher.UIThread.Post(() =>
             {
-                _mainViewModel.ManagedFolderCount = config.Folders.Count;
+                _mainViewModel.StatusText = $"Converted '{created.DisplayName}'";
+                _mainViewModel.RecordInfo($"Converted '{created.DisplayName}' → '{created.ShortcutPath}'");
             });
         }
         catch (Exception ex)
         {
             Dispatcher.UIThread.Post(() =>
             {
-                _mainViewModel.RecordInfo($"Failed to load config: {ex.Message}");
+                _mainViewModel.StatusText = "Convert failed";
+                _mainViewModel.RecordInfo($"Convert failed for '{folderPath}': {ex.Message}");
             });
         }
+    }
+
+    private async Task RefreshFolderIconFromUiAsync(string folderId)
+    {
+        await HandleWatchedFolderChangedAsync(folderId);
+        await RefreshUiStateAsync();
+    }
+
+    private async Task RenameFolderAsync(string folderId, string newDisplayName)
+    {
+        if (_managedFolderService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            bool renamed = await _managedFolderService.RenameFolderAsync(folderId, newDisplayName);
+            await RefreshUiStateAsync();
+            if (renamed)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _mainViewModel.StatusText = $"Renamed folder to '{newDisplayName}'";
+                    _mainViewModel.RecordInfo($"Renamed folder '{folderId}' to '{newDisplayName}'.");
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Rename failed";
+                _mainViewModel.RecordInfo($"Rename error: {ex.Message}");
+            });
+        }
+    }
+
+    private async Task RestoreSingleFolderAsync(string folderId)
+    {
+        if (_managedFolderService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            bool restored = await _managedFolderService.RestoreFolderAsync(folderId);
+            await RefreshUiStateAsync();
+            if (restored)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _mainViewModel.StatusText = "Folder restored & unhidden";
+                    _mainViewModel.RecordInfo($"Restored folder '{folderId}'.");
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Restore failed";
+                _mainViewModel.RecordInfo($"Restore error: {ex.Message}");
+            });
+        }
+    }
+
+    private async Task RecreateShortcutAsync(string folderId)
+    {
+        if (_managedFolderService is null)
+        {
+            return;
+        }
+
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return;
+        }
+
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            bool recreated = await _managedFolderService.RecreateShortcutAsync(
+                folderId,
+                exePath,
+                _pluginRegistry.IconRenderers,
+                isDark);
+
+            await RefreshUiStateAsync();
+            if (recreated)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _mainViewModel.StatusText = "Desktop shortcut recreated";
+                    _mainViewModel.RecordInfo($"Recreated shortcut for folder '{folderId}'.");
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Recreate shortcut failed";
+                _mainViewModel.RecordInfo($"Recreate error: {ex.Message}");
+            });
+        }
+    }
+
+    private async Task SaveSettingsAsync(AppSettings updated)
+    {
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            config.Settings.ThemeMode = updated.ThemeMode;
+            config.Settings.PopupIconSize = updated.PopupIconSize;
+            config.Settings.MaxVisibleItems = Math.Clamp(updated.MaxVisibleItems, 4, 36);
+            config.Settings.StartWithWindows = updated.StartWithWindows;
+            await _configStore.SaveAsync(config);
+
+            Dispatcher.UIThread.Post(() => ApplyThemeMode(config.Settings.ThemeMode));
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Failed to save settings: {ex.Message}"));
+        }
+    }
+
+    private async Task ToggleStartupAsync(bool enable)
+    {
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (enable && !string.IsNullOrWhiteSpace(exePath))
+            {
+                _startupService.Enable(exePath, "--minimized");
+            }
+            else
+            {
+                _startupService.Disable();
+            }
+
+            await SaveSettingsAsync(_mainViewModel.BuildCurrentSettings());
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo(enable
+                    ? "Enabled Start with Windows (HKCU Run --minimized)."
+                    : "Disabled Start with Windows."));
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Startup setting error: {ex.Message}"));
+        }
+    }
+
+    private void ApplyThemeMode(AppThemeMode themeMode)
+    {
+        RequestedThemeVariant = themeMode switch
+        {
+            AppThemeMode.Dark => ThemeVariant.Dark,
+            AppThemeMode.Light => ThemeVariant.Light,
+            _ => ThemeVariant.Default
+        };
     }
 
     private void SyncWatchers(IReadOnlyList<ManagedFolder> folders)
@@ -187,22 +479,17 @@ public partial class App : Application
                 return;
             }
 
-            var config = await _configStore.LoadAsync();
-            SyncWatchers(config.Folders);
-
+            await RefreshUiStateAsync();
+            AppConfig config = await _configStore.LoadAsync();
             ManagedFolder? folder = config.Folders.FirstOrDefault(
                 f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
             string name = folder?.DisplayName ?? folderId;
 
             Dispatcher.UIThread.Post(() =>
             {
-                _mainViewModel.StatusText = $"Shortcut removed for '{name}' — original folder kept hidden (Orphaned)";
+                _mainViewModel.StatusText = $"Shortcut removed for '{name}' (Orphaned)";
                 _mainViewModel.RecordInfo(
                     $"ORPHANED — Shortcut removed for '{name}'. Original folder preserved at '{folder?.OriginalFolderPath}'.");
-                if (_trayIcon is not null)
-                {
-                    _trayIcon.ToolTipText = $"AnAspect FolderUp — '{name}' shortcut removed (orphaned)";
-                }
             });
         }
         catch (Exception ex)
@@ -463,11 +750,9 @@ public partial class App : Application
         try
         {
             int restored = await _managedFolderService.RestoreAllFoldersAsync();
-            var config = await _configStore.LoadAsync();
-            SyncWatchers(config.Folders);
+            await RefreshUiStateAsync();
             Dispatcher.UIThread.Post(() =>
             {
-                _mainViewModel.ManagedFolderCount = config.Folders.Count;
                 _mainViewModel.StatusText = restored > 0
                     ? $"Restored {restored} folder(s)"
                     : "No managed folders to restore";
@@ -498,6 +783,8 @@ public partial class App : Application
                 DataContext = _mainViewModel
             };
         }
+
+        _ = RefreshUiStateAsync();
 
         if (!_mainWindow.IsVisible)
         {

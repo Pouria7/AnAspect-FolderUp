@@ -5,84 +5,464 @@
         x:DataType="vm:MainWindowViewModel"
         Title="AnAspect FolderUp"
         Icon="avares://DesktopFolders.App/Assets/app-icon.ico"
-        Width="720"
-        Height="480"
-        MinWidth="560"
-        MinHeight="380"
+        Width="940"
+        Height="640"
+        MinWidth="760"
+        MinHeight="520"
+        TransparencyLevelHint="Mica, AcrylicBlur, None"
         WindowStartupLocation="CenterScreen">
-    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="20" RowSpacing="14">
-        <StackPanel Grid.Row="0" Spacing="4">
-            <TextBlock Text="AnAspect FolderUp"
-                       FontSize="22"
-                       FontWeight="SemiBold" />
-            <TextBlock Text="Phase 3 — System Tray Host, IPC &amp; Instant Popup Preview"
-                       FontSize="13"
-                       Opacity="0.72" />
-        </StackPanel>
+    <Window.Styles>
+        <Style Selector="Button.nav-btn">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.nav-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundListLowBrush}" />
+        </Style>
+        <Style Selector="Button.nav-btn.active">
+            <Setter Property="Background" Value="#248A3FFC" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Button.nav-btn.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#288A3FFC" />
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltMediumLowBrush}" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
+    </Window.Styles>
 
-        <Border Grid.Row="1"
-                Padding="14"
-                CornerRadius="8"
-                BorderThickness="1"
+    <Grid ColumnDefinitions="230,*">
+        <!-- Left Navigation Rail -->
+        <Border Grid.Column="0"
                 BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
-                Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}">
-            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="8">
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Status:" FontWeight="SemiBold" />
-                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding StatusText}" />
-
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="IPC Pipe:" FontWeight="SemiBold" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PipeName}" FontFamily="Consolas" FontSize="12" />
-
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Config:" FontWeight="SemiBold" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ConfigPath}" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis" />
-
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="State:" FontWeight="SemiBold" />
-                <TextBlock Grid.Row="3" Grid.Column="1">
-                    <TextBlock.Text>
-                        <MultiBinding StringFormat="{}{0} managed folders, {1} plugin extensions loaded">
-                            <Binding Path="ManagedFolderCount" />
-                            <Binding Path="LoadedPluginCount" />
-                        </MultiBinding>
-                    </TextBlock.Text>
-                </TextBlock>
-
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="Popup Test:" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                    <ComboBox ItemsSource="{Binding AvailableIconSizes}"
-                              SelectedItem="{Binding PreviewIconSize}"
-                              Width="108" />
-                    <Button Content="Preview Desktop"
-                            Click="OnPreviewDesktopClick"
-                            Padding="12,5" />
-                    <Button Content="Pick Folder..."
-                            Click="OnPreviewFolderClick"
-                            Padding="12,5" />
+                BorderThickness="0,0,1,0"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                Padding="14,18">
+            <DockPanel LastChildFill="True">
+                <!-- Branding -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="4,0,0,22">
+                    <Image Source="avares://DesktopFolders.App/Assets/app-icon.png"
+                           Width="34"
+                           Height="34" />
+                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="FolderUp" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Text="AnAspect" FontSize="11" Opacity="0.6" />
+                    </StackPanel>
                 </StackPanel>
-            </Grid>
+
+                <!-- Bottom Tray Status -->
+                <Border DockPanel.Dock="Bottom"
+                        CornerRadius="8"
+                        Padding="10,8"
+                        Background="{DynamicResource SystemControlBackgroundAltMediumLowBrush}"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                        BorderThickness="1">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="System Tray Active" FontSize="11.5" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding StatusText}"
+                                   FontSize="11"
+                                   Opacity="0.7"
+                                   TextWrapping="Wrap"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Nav Items -->
+                <StackPanel Spacing="4">
+                    <Button Classes="nav-btn"
+                            Classes.active="{Binding IsFoldersTab}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="0">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="Managed Folders" VerticalAlignment="Center" />
+                            <Border Grid.Column="1"
+                                    CornerRadius="999"
+                                    Padding="7,1"
+                                    Background="{DynamicResource SystemControlBackgroundListLowBrush}">
+                                <TextBlock Text="{Binding ManagedFolderCount}" FontSize="11" />
+                            </Border>
+                        </Grid>
+                    </Button>
+
+                    <Button Classes="nav-btn"
+                            Classes.active="{Binding IsOrphanedTab}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="1">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" Text="Orphaned" VerticalAlignment="Center" />
+                            <Border Grid.Column="1"
+                                    CornerRadius="999"
+                                    Padding="7,1"
+                                    Background="#D97706"
+                                    IsVisible="{Binding HasOrphanedFolders}">
+                                <TextBlock Text="{Binding OrphanedFolderCount}" FontSize="11" Foreground="White" FontWeight="SemiBold" />
+                            </Border>
+                        </Grid>
+                    </Button>
+
+                    <Button Classes="nav-btn"
+                            Classes.active="{Binding IsSettingsTab}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="2">
+                        <TextBlock Text="Settings" />
+                    </Button>
+
+                    <Button Classes="nav-btn"
+                            Classes.active="{Binding IsActivityTab}"
+                            Command="{Binding SelectTabCommand}"
+                            CommandParameter="3">
+                        <TextBlock Text="Activity Log" />
+                    </Button>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
-        <DockPanel Grid.Row="2" LastChildFill="True">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <TextBlock Text="Live IPC Event Log" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <Button Content="Clear"
-                        Command="{Binding ClearLogCommand}"
-                        DockPanel.Dock="Right"
-                        HorizontalAlignment="Right"
-                        Padding="12,4" />
-            </DockPanel>
-            <Border CornerRadius="8"
-                    BorderThickness="1"
-                    BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-                <ListBox ItemsSource="{Binding IpcLogEntries}"
-                         FontFamily="Consolas"
-                         FontSize="12"
-                         Padding="4" />
+        <!-- Main Content Area -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="24,20" RowSpacing="14">
+            <!-- Global Orphan Warning Banner -->
+            <Border Grid.Row="0"
+                    IsVisible="{Binding HasOrphanedFolders}"
+                    CornerRadius="10"
+                    Padding="14,10"
+                    Background="#28D97706"
+                    BorderBrush="#99D97706"
+                    BorderThickness="1">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock FontWeight="SemiBold"
+                                   Text="{Binding OrphanedFolderCount, StringFormat='{}{0} orphaned folder(s) need attention'}" />
+                        <TextBlock FontSize="12"
+                                   Opacity="0.85"
+                                   Text="A desktop shortcut was deleted or moved. Your original hidden folder is completely safe." />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Content="Review Orphaned"
+                            Command="{Binding OpenOrphanedTabCommand}"
+                            VerticalAlignment="Center"
+                            Padding="12,6" />
+                </Grid>
             </Border>
-        </DockPanel>
 
-        <TextBlock Grid.Row="3"
-                   Text="Closing this window keeps FolderUp running in the System Tray. Use the tray menu → Exit to quit."
-                   FontSize="12"
-                   Opacity="0.65" />
+            <!-- TAB 0: Managed Folders -->
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsFoldersTab}">
+                <StackPanel Spacing="18">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="Managed Folders" FontSize="22" FontWeight="SemiBold" />
+                            <TextBlock Text="Convert desktop folders (or any folder on disk) into adaptive popup shortcuts."
+                                       FontSize="12.5"
+                                       Opacity="0.72" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="Scan Desktop"
+                                Command="{Binding ScanDesktopCommand}"
+                                VerticalAlignment="Center"
+                                Padding="12,7" />
+                        <Button Grid.Column="2"
+                                Content="Convert Folder..."
+                                Click="OnConvertAnyFolderClick"
+                                VerticalAlignment="Center"
+                                Classes="accent"
+                                Padding="14,7" />
+                    </Grid>
+
+                    <!-- Quick Convert from Desktop -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Unconverted Desktop Folders" FontSize="13.5" FontWeight="SemiBold" />
+                            <TextBlock Text="No visible unconverted folders found on your Desktop. Use 'Convert Folder...' to link any folder on disk."
+                                       FontSize="12"
+                                       Opacity="0.65"
+                                       IsVisible="{Binding !HasDesktopCandidates}" />
+                            <ItemsControl ItemsSource="{Binding DesktopCandidates}"
+                                          IsVisible="{Binding HasDesktopCandidates}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DesktopCandidateViewModel">
+                                        <Border CornerRadius="8"
+                                                BorderThickness="1"
+                                                BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}"
+                                                Padding="10,7"
+                                                Margin="0,0,8,8">
+                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="Medium" />
+                                                <Button Content="Convert"
+                                                        Padding="10,3"
+                                                        FontSize="12"
+                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ConvertCandidateCommand}"
+                                                        CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Active Folders -->
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Active Dynamic Folders" FontSize="13.5" FontWeight="SemiBold" />
+                        <Border Classes="card" IsVisible="{Binding !HasActiveFolders}">
+                            <TextBlock Text="No dynamic folders yet. Convert a folder above to hide it and create an adaptive desktop shortcut."
+                                       FontSize="12.5"
+                                       Opacity="0.65"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,12" />
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding ActiveFolders}" IsVisible="{Binding HasActiveFolders}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ManagedFolderItemViewModel">
+                                    <Border Classes="card" Margin="0,0,0,8">
+                                        <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <StackPanel Grid.Column="0" Spacing="2" IsVisible="{Binding !IsRenaming}">
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="15" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding OriginalFolderPath}" FontSize="11.5" Opacity="0.68" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding LastUpdatedLabel}" FontSize="11" Opacity="0.55" />
+                                                </StackPanel>
+
+                                                <!-- Inline Rename -->
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsRenaming}">
+                                                    <TextBox Text="{Binding EditableName}" Width="220" VerticalAlignment="Center" />
+                                                    <Button Content="Save"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CommitRenameCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Padding="10,5" />
+                                                    <Button Content="Cancel"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CancelRenameCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Padding="10,5" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <Button Content="Preview"
+                                                            Padding="10,5"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PreviewFolderCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Refresh Icon"
+                                                            Padding="10,5"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RefreshIconCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Rename"
+                                                            Padding="10,5"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).BeginRenameCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Restore"
+                                                            Padding="10,5"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestoreFolderCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- TAB 1: Orphaned Folders -->
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsOrphanedTab}">
+                <StackPanel Spacing="16">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Orphaned Folders" FontSize="22" FontWeight="SemiBold" />
+                        <TextBlock Text="When a managed shortcut is removed from the Desktop, FolderUp keeps the original hidden folder safe so no data is lost."
+                                   FontSize="12.5"
+                                   Opacity="0.72"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <Border Classes="card" IsVisible="{Binding !HasOrphanedFolders}">
+                        <TextBlock Text="All good — there are no orphaned folders."
+                                   FontSize="13"
+                                   Opacity="0.7"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,16" />
+                    </Border>
+
+                    <ItemsControl ItemsSource="{Binding OrphanedFolders}" IsVisible="{Binding HasOrphanedFolders}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ManagedFolderItemViewModel">
+                                <Border Classes="card" Margin="0,0,0,8">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Text="{Binding DisplayName}" FontSize="15" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding OriginalFolderPath}" FontSize="11.5" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding ShortcutPath, StringFormat='Missing shortcut: {0}'}"
+                                                       FontSize="11"
+                                                       Opacity="0.58"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1"
+                                                Content="Recreate Shortcut"
+                                                Classes="accent"
+                                                VerticalAlignment="Center"
+                                                Padding="12,6"
+                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RecreateShortcutCommand}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Grid.Column="2"
+                                                Content="Unhide Folder"
+                                                VerticalAlignment="Center"
+                                                Padding="12,6"
+                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestoreFolderCommand}"
+                                                CommandParameter="{Binding}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- TAB 2: Settings -->
+            <ScrollViewer Grid.Row="1" IsVisible="{Binding IsSettingsTab}">
+                <StackPanel Spacing="16">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="Settings" FontSize="22" FontWeight="SemiBold" />
+                        <TextBlock Text="Customize appearance, popup behavior, startup registration, and safety tools."
+                                   FontSize="12.5"
+                                   Opacity="0.72" />
+                    </StackPanel>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Appearance &amp; Popup" FontSize="14" FontWeight="SemiBold" />
+
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="1">
+                                    <TextBlock Text="Theme" FontWeight="Medium" />
+                                    <TextBlock Text="Applied consistently to the Main App and Popup." FontSize="11.5" Opacity="0.65" />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1"
+                                          Width="140"
+                                          ItemsSource="{Binding AvailableThemeModes}"
+                                          SelectedItem="{Binding SelectedThemeMode}" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="1">
+                                    <TextBlock Text="Popup Icon Size" FontWeight="Medium" />
+                                    <TextBlock Text="Controls tile and icon size inside folder popups." FontSize="11.5" Opacity="0.65" />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1"
+                                          Width="140"
+                                          ItemsSource="{Binding AvailableIconSizes}"
+                                          SelectedItem="{Binding SelectedIconSize}" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="1">
+                                    <TextBlock Text="Max Visible Items" FontWeight="Medium" />
+                                    <TextBlock Text="Additional items show a 'Show more · Open in Explorer' button." FontSize="11.5" Opacity="0.65" />
+                                </StackPanel>
+                                <NumericUpDown Grid.Column="1"
+                                               Width="140"
+                                               Minimum="4"
+                                               Maximum="36"
+                                               Increment="1"
+                                               Value="{Binding MaxVisibleItems}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="1">
+                                <TextBlock Text="Start with Windows" FontWeight="Medium" />
+                                <TextBlock Text="Launches silently in the System Tray via HKCU Run key (no Admin required)."
+                                           FontSize="11.5"
+                                           Opacity="0.65" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="1"
+                                          IsChecked="{Binding StartWithWindows}"
+                                          OnContent="On"
+                                          OffContent="Off" />
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Plugins" FontWeight="Medium" />
+                                <TextBlock Text="{Binding LoadedPluginCount, StringFormat='{}{0} extension(s) loaded'}"
+                                           FontSize="12"
+                                           Opacity="0.72" />
+                                <TextBlock Text="{Binding PluginsDirectory}"
+                                           FontFamily="Consolas"
+                                           FontSize="11"
+                                           Opacity="0.58"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="Open Plugins Folder"
+                                    Click="OnOpenPluginsFolderClick"
+                                    VerticalAlignment="Center"
+                                    Padding="12,6" />
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Grid.Column="0" Spacing="1">
+                                <TextBlock Text="Safety — Restore All Folders" FontWeight="Medium" />
+                                <TextBlock Text="Unhides every managed folder and removes generated desktop shortcuts and cached icons."
+                                           FontSize="11.5"
+                                           Opacity="0.65" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="Restore / Unhide All"
+                                    Command="{Binding RestoreAllCommand}"
+                                    VerticalAlignment="Center"
+                                    Padding="14,7" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- TAB 3: Activity Log -->
+            <DockPanel Grid.Row="1" LastChildFill="True" IsVisible="{Binding IsActivityTab}">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,12">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="Activity Log" FontSize="22" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding PipeName, StringFormat='IPC Pipe: {0}'}" FontFamily="Consolas" FontSize="11.5" Opacity="0.65" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Content="Preview Desktop"
+                            Click="OnPreviewDesktopClick"
+                            VerticalAlignment="Center"
+                            Padding="12,6" />
+                    <Button Grid.Column="2"
+                            Content="Clear"
+                            Command="{Binding ClearLogCommand}"
+                            VerticalAlignment="Center"
+                            Padding="12,6" />
+                </Grid>
+
+                <Border CornerRadius="10"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+                    <ListBox ItemsSource="{Binding IpcLogEntries}"
+                             FontFamily="Consolas"
+                             FontSize="12"
+                             Padding="6" />
+                </Border>
+            </DockPanel>
+        </Grid>
     </Grid>
 </Window>

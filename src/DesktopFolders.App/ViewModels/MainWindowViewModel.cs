@@ -3,11 +3,21 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DesktopFolders.Core.Ipc;
 using DesktopFolders.Core.Models;
+using DesktopFolders.Core.Storage;
 
 namespace DesktopFolders.App.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
+    private bool _suppressSettingsSave;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFoldersTab))]
+    [NotifyPropertyChangedFor(nameof(IsOrphanedTab))]
+    [NotifyPropertyChangedFor(nameof(IsSettingsTab))]
+    [NotifyPropertyChangedFor(nameof(IsActivityTab))]
+    private int _selectedNavIndex;
+
     [ObservableProperty]
     private string _statusText = "Tray host running";
 
@@ -15,7 +25,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private string _pipeName = IpcConstants.PipeName;
 
     [ObservableProperty]
-    private string _configPath = string.Empty;
+    private string _configPath = AppPaths.ConfigFilePath;
+
+    [ObservableProperty]
+    private string _pluginsDirectory = AppPaths.PluginsDirectory;
 
     [ObservableProperty]
     private int _loadedPluginCount;
@@ -24,12 +37,112 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private int _managedFolderCount;
 
     [ObservableProperty]
-    private PopupIconSize _previewIconSize = PopupIconSize.Medium;
+    [NotifyPropertyChangedFor(nameof(HasOrphanedFolders))]
+    private int _orphanedFolderCount;
+
+    [ObservableProperty]
+    private bool _hasActiveFolders;
+
+    [ObservableProperty]
+    private bool _hasDesktopCandidates;
+
+    [ObservableProperty]
+    private AppThemeMode _selectedThemeMode = AppThemeMode.System;
+
+    [ObservableProperty]
+    private PopupIconSize _selectedIconSize = PopupIconSize.Medium;
+
+    [ObservableProperty]
+    private int _maxVisibleItems = 12;
+
+    [ObservableProperty]
+    private bool _startWithWindows;
+
+    public bool IsFoldersTab => SelectedNavIndex == 0;
+    public bool IsOrphanedTab => SelectedNavIndex == 1;
+    public bool IsSettingsTab => SelectedNavIndex == 2;
+    public bool IsActivityTab => SelectedNavIndex == 3;
+    public bool HasOrphanedFolders => OrphanedFolderCount > 0;
+
+    public IReadOnlyList<AppThemeMode> AvailableThemeModes { get; } =
+        [AppThemeMode.System, AppThemeMode.Light, AppThemeMode.Dark];
 
     public IReadOnlyList<PopupIconSize> AvailableIconSizes { get; } =
         [PopupIconSize.Small, PopupIconSize.Medium, PopupIconSize.Large];
 
+    public ObservableCollection<ManagedFolderItemViewModel> ActiveFolders { get; } = [];
+    public ObservableCollection<ManagedFolderItemViewModel> OrphanedFolders { get; } = [];
+    public ObservableCollection<DesktopCandidateViewModel> DesktopCandidates { get; } = [];
     public ObservableCollection<string> IpcLogEntries { get; } = [];
+
+    // Async action hooks wired by App.axaml.cs
+    public Func<string, Task>? ConvertFolderHandler { get; set; }
+    public Func<string, Task>? RefreshFolderIconHandler { get; set; }
+    public Func<string, string, Task>? RenameFolderHandler { get; set; }
+    public Func<string, Task>? RestoreFolderHandler { get; set; }
+    public Func<string, Task>? RecreateShortcutHandler { get; set; }
+    public Func<string, PopupIconSize, Task>? PreviewFolderHandler { get; set; }
+    public Func<Task>? RestoreAllHandler { get; set; }
+    public Func<AppSettings, Task>? SaveSettingsHandler { get; set; }
+    public Func<bool, Task>? ToggleStartupHandler { get; set; }
+    public Action? RefreshDesktopCandidatesHandler { get; set; }
+
+    public void LoadFromConfig(AppConfig config, bool isStartupEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        _suppressSettingsSave = true;
+        try
+        {
+            SelectedThemeMode = config.Settings.ThemeMode;
+            SelectedIconSize = config.Settings.PopupIconSize;
+            MaxVisibleItems = Math.Clamp(config.Settings.MaxVisibleItems, 4, 36);
+            StartWithWindows = isStartupEnabled;
+        }
+        finally
+        {
+            _suppressSettingsSave = false;
+        }
+
+        ActiveFolders.Clear();
+        OrphanedFolders.Clear();
+
+        foreach (ManagedFolder folder in config.Folders.OrderBy(f => f.DisplayName, StringComparer.OrdinalIgnoreCase))
+        {
+            var item = new ManagedFolderItemViewModel(folder);
+            if (item.IsOrphaned)
+            {
+                OrphanedFolders.Add(item);
+            }
+            else
+            {
+                ActiveFolders.Add(item);
+            }
+        }
+
+        ManagedFolderCount = config.Folders.Count;
+        OrphanedFolderCount = OrphanedFolders.Count;
+        HasActiveFolders = ActiveFolders.Count > 0;
+    }
+
+    public void SetDesktopCandidates(IReadOnlyList<DesktopCandidateViewModel> candidates)
+    {
+        DesktopCandidates.Clear();
+        foreach (DesktopCandidateViewModel candidate in candidates)
+        {
+            DesktopCandidates.Add(candidate);
+        }
+
+        HasDesktopCandidates = DesktopCandidates.Count > 0;
+    }
+
+    public AppSettings BuildCurrentSettings() => new()
+    {
+        ThemeMode = SelectedThemeMode,
+        PopupIconSize = SelectedIconSize,
+        MaxVisibleItems = Math.Clamp(MaxVisibleItems, 4, 36),
+        StartWithWindows = StartWithWindows
+    };
 
     public void RecordIpcEvent(IpcMessage message)
     {
@@ -44,7 +157,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
         };
 
         IpcLogEntries.Insert(0, $"[{timestamp}] {message.Command} — {details}");
+        TrimLog();
+    }
 
+    public void RecordInfo(string text)
+    {
+        string timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
+        IpcLogEntries.Insert(0, $"[{timestamp}] INFO — {text}");
+        TrimLog();
+    }
+
+    private void TrimLog()
+    {
         const int maxEntries = 200;
         while (IpcLogEntries.Count > maxEntries)
         {
@@ -52,10 +176,154 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public void RecordInfo(string text)
+    partial void OnSelectedThemeModeChanged(AppThemeMode value)
     {
-        string timestamp = DateTime.Now.ToString("HH:mm:ss.fff");
-        IpcLogEntries.Insert(0, $"[{timestamp}] INFO — {text}");
+        if (!_suppressSettingsSave && SaveSettingsHandler is not null)
+        {
+            _ = SaveSettingsHandler(BuildCurrentSettings());
+        }
+    }
+
+    partial void OnSelectedIconSizeChanged(PopupIconSize value)
+    {
+        if (!_suppressSettingsSave && SaveSettingsHandler is not null)
+        {
+            _ = SaveSettingsHandler(BuildCurrentSettings());
+        }
+    }
+
+    partial void OnMaxVisibleItemsChanged(int value)
+    {
+        if (!_suppressSettingsSave && SaveSettingsHandler is not null)
+        {
+            _ = SaveSettingsHandler(BuildCurrentSettings());
+        }
+    }
+
+    partial void OnStartWithWindowsChanged(bool value)
+    {
+        if (!_suppressSettingsSave && ToggleStartupHandler is not null)
+        {
+            _ = ToggleStartupHandler(value);
+        }
+    }
+
+    [RelayCommand]
+    private void SelectTab(string indexText)
+    {
+        if (int.TryParse(indexText, out int idx))
+        {
+            SelectedNavIndex = idx;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenOrphanedTab()
+    {
+        SelectedNavIndex = 1;
+    }
+
+    [RelayCommand]
+    private void ScanDesktop()
+    {
+        RefreshDesktopCandidatesHandler?.Invoke();
+    }
+
+    [RelayCommand]
+    private async Task ConvertCandidateAsync(DesktopCandidateViewModel? candidate)
+    {
+        if (candidate is not null && ConvertFolderHandler is not null)
+        {
+            await ConvertFolderHandler(candidate.FullPath);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshIconAsync(ManagedFolderItemViewModel? item)
+    {
+        if (item is not null && RefreshFolderIconHandler is not null)
+        {
+            await RefreshFolderIconHandler(item.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PreviewFolderAsync(ManagedFolderItemViewModel? item)
+    {
+        if (item is not null && PreviewFolderHandler is not null)
+        {
+            await PreviewFolderHandler(item.OriginalFolderPath, SelectedIconSize);
+        }
+    }
+
+    [RelayCommand]
+    private void BeginRename(ManagedFolderItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        item.EditableName = item.DisplayName;
+        item.IsRenaming = true;
+    }
+
+    [RelayCommand]
+    private void CancelRename(ManagedFolderItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        item.EditableName = item.DisplayName;
+        item.IsRenaming = false;
+    }
+
+    [RelayCommand]
+    private async Task CommitRenameAsync(ManagedFolderItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        string nextName = item.EditableName?.Trim() ?? string.Empty;
+        item.IsRenaming = false;
+
+        if (!string.IsNullOrWhiteSpace(nextName) &&
+            !string.Equals(nextName, item.DisplayName, StringComparison.Ordinal) &&
+            RenameFolderHandler is not null)
+        {
+            await RenameFolderHandler(item.Id, nextName);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RestoreFolderAsync(ManagedFolderItemViewModel? item)
+    {
+        if (item is not null && RestoreFolderHandler is not null)
+        {
+            await RestoreFolderHandler(item.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RecreateShortcutAsync(ManagedFolderItemViewModel? item)
+    {
+        if (item is not null && RecreateShortcutHandler is not null)
+        {
+            await RecreateShortcutHandler(item.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RestoreAllAsync()
+    {
+        if (RestoreAllHandler is not null)
+        {
+            await RestoreAllHandler();
+        }
     }
 
     [RelayCommand]
