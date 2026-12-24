@@ -1,13 +1,11 @@
+using System.Diagnostics;
 using Avalonia;
-using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using DesktopFolders.Abstractions.Popup;
 using DesktopFolders.Abstractions.Theming;
@@ -21,22 +19,52 @@ namespace DesktopFolders.App.Views;
 
 /// <summary>
 /// Full-screen transparent overlay window hosting the instant dynamic folder popup card.
-/// Supports click-outside, Esc, and focus-loss dismissal with zero-leak icon bitmap cleanup.
+/// Uses a deterministic, interruptible Stopwatch-driven animation loop for smooth open/close motion.
 /// </summary>
 public partial class PopupOverlayWindow : Window
 {
+    private const double OpenDurationMs = 210.0;
+    private const double CloseDurationMs = 115.0;
+
     private readonly PopupViewModel _viewModel = new();
     private readonly ScaleTransform _cardScale = new(1, 1);
+    private readonly TranslateTransform _cardTranslate = new(0, 0);
+    private readonly DispatcherTimer _animationTimer;
+    private readonly Stopwatch _animationStopwatch = new();
+
     private CancellationTokenSource? _iconLoadCts;
     private IReadOnlyList<IPopupItemAction> _pluginActions = [];
+    private AnimationMode _animationMode = AnimationMode.None;
+    private double _animStartOpacity;
+    private double _animStartScale = 1.0;
+    private double _animStartOffsetY;
     private bool _isOpening;
+    private bool _isClosingAnimated;
     private bool _allowClose;
+
+    private enum AnimationMode
+    {
+        None,
+        Opening,
+        Closing
+    }
 
     public PopupOverlayWindow()
     {
         InitializeComponent();
         DataContext = _viewModel;
-        PopupCard.RenderTransform = _cardScale;
+
+        PopupCard.RenderTransform = new TransformGroup
+        {
+            Children = { _cardScale, _cardTranslate }
+        };
+
+        _animationTimer = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(8)
+        };
+        _animationTimer.Tick += OnAnimationTick;
+
         Deactivated += OnWindowDeactivated;
     }
 
@@ -60,9 +88,12 @@ public partial class PopupOverlayWindow : Window
         ArgumentNullException.ThrowIfNull(tokens);
         ArgumentNullException.ThrowIfNull(iconExtractor);
 
+        StopAnimation();
         CancelIconLoading();
         _pluginActions = pluginActions ?? [];
         _isOpening = true;
+        _isClosingAnimated = false;
+        PopupCard.IsHitTestVisible = true;
 
         PopupSizeMetrics metrics = _viewModel.LoadSnapshot(snapshot, iconSize, tokens);
         Resources["PopupHoverBrush"] = _viewModel.HoverBrush;
@@ -93,9 +124,8 @@ public partial class PopupOverlayWindow : Window
         Canvas.SetLeft(PopupCard, placement.Left);
         Canvas.SetTop(PopupCard, placement.Top);
 
-        PopupCard.Opacity = 0;
-        _cardScale.ScaleX = 0.94;
-        _cardScale.ScaleY = 0.94;
+        // Prepare initial frame BEFORE Show() so the first rendered frame starts cleanly.
+        ApplyCardTransform(opacity: 0.0, scale: 0.88, offsetY: 16.0);
 
         if (!IsVisible)
         {
@@ -104,23 +134,42 @@ public partial class PopupOverlayWindow : Window
 
         Activate();
         Focus();
-        PlayEntranceAnimation();
 
-        // Guard against immediate focus-loss fired during Show/Activate.
-        Dispatcher.UIThread.Post(() => _isOpening = false, DispatcherPriority.Background);
+        // Start animation on the next render cycle so DWM presents frame 0 smoothly.
+        Dispatcher.UIThread.Post(() =>
+        {
+            _isOpening = false;
+            if (IsVisible && !_isClosingAnimated)
+            {
+                BeginOpenAnimation();
+            }
+        }, DispatcherPriority.Render);
 
         StartIconLoading(iconExtractor, (int)Math.Ceiling(metrics.IconSize * scaling));
     }
 
-    public void Dismiss()
+    public void Dismiss(bool immediate = false)
     {
-        CancelIconLoading();
-        if (IsVisible)
+        if (!IsVisible)
         {
-            Hide();
+            StopAnimation();
+            CancelIconLoading();
+            _viewModel.ClearAndDisposeItems();
+            return;
         }
 
-        _viewModel.ClearAndDisposeItems();
+        if (immediate)
+        {
+            CompleteDismiss();
+            return;
+        }
+
+        if (_isClosingAnimated)
+        {
+            return;
+        }
+
+        BeginCloseAnimation();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -144,6 +193,7 @@ public partial class PopupOverlayWindow : Window
             return;
         }
 
+        StopAnimation();
         CancelIconLoading();
         _viewModel.Dispose();
         base.OnClosing(e);
@@ -151,7 +201,7 @@ public partial class PopupOverlayWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        if (!_isOpening && IsVisible)
+        if (!_isOpening && !_isClosingAnimated && IsVisible)
         {
             Dismiss();
         }
@@ -164,7 +214,6 @@ public partial class PopupOverlayWindow : Window
 
     private void OnCardPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        // Prevent clicks inside the card from bubbling to the transparent backdrop.
         e.Handled = true;
     }
 
@@ -247,42 +296,123 @@ public partial class PopupOverlayWindow : Window
         e.Handled = true;
     }
 
-    private void PlayEntranceAnimation()
+    private void BeginOpenAnimation()
     {
-        var animation = new Animation
-        {
-            Duration = TimeSpan.FromMilliseconds(130),
-            Easing = new CubicEaseOut(),
-            FillMode = FillMode.Forward,
-            Children =
-            {
-                new KeyFrame
-                {
-                    Cue = new Cue(0),
-                    Setters =
-                    {
-                        new Setter(OpacityProperty, 0.0),
-                        new Setter(ScaleTransform.ScaleXProperty, 0.94),
-                        new Setter(ScaleTransform.ScaleYProperty, 0.94)
-                    }
-                },
-                new KeyFrame
-                {
-                    Cue = new Cue(1),
-                    Setters =
-                    {
-                        new Setter(OpacityProperty, 1.0),
-                        new Setter(ScaleTransform.ScaleXProperty, 1.0),
-                        new Setter(ScaleTransform.ScaleYProperty, 1.0)
-                    }
-                }
-            }
-        };
+        _animationMode = AnimationMode.Opening;
+        _isClosingAnimated = false;
+        _animStartOpacity = 0.0;
+        _animStartScale = 0.88;
+        _animStartOffsetY = 16.0;
+        ApplyCardTransform(_animStartOpacity, _animStartScale, _animStartOffsetY);
+        _animationStopwatch.Restart();
+        _animationTimer.Start();
+    }
 
-        _ = animation.RunAsync(PopupCard);
-        PopupCard.Opacity = 1.0;
-        _cardScale.ScaleX = 1.0;
-        _cardScale.ScaleY = 1.0;
+    private void BeginCloseAnimation()
+    {
+        _animationMode = AnimationMode.Closing;
+        _isClosingAnimated = true;
+        PopupCard.IsHitTestVisible = false;
+        CancelIconLoading();
+
+        _animStartOpacity = PopupCard.Opacity;
+        _animStartScale = _cardScale.ScaleX;
+        _animStartOffsetY = _cardTranslate.Y;
+        _animationStopwatch.Restart();
+        _animationTimer.Start();
+    }
+
+    private void OnAnimationTick(object? sender, EventArgs e)
+    {
+        double elapsed = _animationStopwatch.Elapsed.TotalMilliseconds;
+
+        if (_animationMode == AnimationMode.Opening)
+        {
+            double t = Math.Clamp(elapsed / OpenDurationMs, 0.0, 1.0);
+            double easedOpacity = EaseOutCubic(t);
+            double easedMotion = EaseOutBackSoft(t);
+
+            double opacity = Lerp(0.0, 1.0, easedOpacity);
+            double scale = Lerp(0.88, 1.0, easedMotion);
+            double offsetY = Lerp(16.0, 0.0, easedMotion);
+
+            ApplyCardTransform(opacity, scale, offsetY);
+
+            if (t >= 1.0)
+            {
+                ApplyCardTransform(1.0, 1.0, 0.0);
+                StopAnimation();
+            }
+        }
+        else if (_animationMode == AnimationMode.Closing)
+        {
+            double t = Math.Clamp(elapsed / CloseDurationMs, 0.0, 1.0);
+            double eased = EaseInCubic(t);
+
+            double opacity = Lerp(_animStartOpacity, 0.0, eased);
+            double scale = Lerp(_animStartScale, 0.93, eased);
+            double offsetY = Lerp(_animStartOffsetY, 8.0, eased);
+
+            ApplyCardTransform(opacity, scale, offsetY);
+
+            if (t >= 1.0)
+            {
+                CompleteDismiss();
+            }
+        }
+        else
+        {
+            StopAnimation();
+        }
+    }
+
+    private void CompleteDismiss()
+    {
+        StopAnimation();
+        CancelIconLoading();
+        _isClosingAnimated = false;
+        PopupCard.IsHitTestVisible = true;
+
+        if (IsVisible)
+        {
+            Hide();
+        }
+
+        _viewModel.ClearAndDisposeItems();
+    }
+
+    private void StopAnimation()
+    {
+        _animationTimer.Stop();
+        _animationStopwatch.Stop();
+        _animationMode = AnimationMode.None;
+    }
+
+    private void ApplyCardTransform(double opacity, double scale, double offsetY)
+    {
+        PopupCard.Opacity = Math.Clamp(opacity, 0.0, 1.0);
+        _cardScale.ScaleX = scale;
+        _cardScale.ScaleY = scale;
+        _cardTranslate.Y = offsetY;
+    }
+
+    private static double Lerp(double from, double to, double t) => from + ((to - from) * t);
+
+    private static double EaseOutCubic(double t)
+    {
+        double inv = 1.0 - t;
+        return 1.0 - (inv * inv * inv);
+    }
+
+    private static double EaseInCubic(double t) => t * t * t;
+
+    // Gentle overshoot (~1.015 peak) for a snappy Windows 11-style pop-in feel.
+    private static double EaseOutBackSoft(double t)
+    {
+        const double c1 = 0.85;
+        const double c3 = c1 + 1.0;
+        double u = t - 1.0;
+        return 1.0 + (c3 * u * u * u) + (c1 * u * u);
     }
 
     private void StartIconLoading(IShellIconExtractor iconExtractor, int pixelSize)
@@ -317,7 +447,7 @@ public partial class PopupOverlayWindow : Window
 
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (token.IsCancellationRequested || !IsVisible)
+                    if (token.IsCancellationRequested || !IsVisible || _isClosingAnimated)
                     {
                         return;
                     }

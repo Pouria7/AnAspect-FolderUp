@@ -23,10 +23,19 @@ public sealed partial class PopupItemViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private Bitmap? _iconBitmap;
 
+    [ObservableProperty]
+    private double _iconOpacity;
+
+    partial void OnIconBitmapChanged(Bitmap? value)
+    {
+        IconOpacity = value is null ? 0.0 : 1.0;
+    }
+
     public void Dispose()
     {
         Bitmap? existing = IconBitmap;
         IconBitmap = null;
+        IconOpacity = 0.0;
         existing?.Dispose();
     }
 }
