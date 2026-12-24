@@ -47,6 +47,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private bool _hasDesktopCandidates;
 
     [ObservableProperty]
+    private string _lastScanSummary = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScanButtonText))]
+    private bool _isScanning;
+
+    public string ScanButtonText => IsScanning ? "Scanning..." : "Scan Desktop";
+
+    [ObservableProperty]
     private AppThemeMode _selectedThemeMode = AppThemeMode.System;
 
     [ObservableProperty]
@@ -85,7 +94,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public Func<Task>? RestoreAllHandler { get; set; }
     public Func<AppSettings, Task>? SaveSettingsHandler { get; set; }
     public Func<bool, Task>? ToggleStartupHandler { get; set; }
-    public Action? RefreshDesktopCandidatesHandler { get; set; }
+    public Func<Task>? ScanDesktopHandler { get; set; }
 
     public void LoadFromConfig(AppConfig config, bool isStartupEnabled)
     {
@@ -224,9 +233,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ScanDesktop()
+    private async Task ScanDesktopAsync()
     {
-        RefreshDesktopCandidatesHandler?.Invoke();
+        if (ScanDesktopHandler is not null)
+        {
+            await ScanDesktopHandler();
+        }
     }
 
     [RelayCommand]

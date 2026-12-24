@@ -121,7 +121,7 @@ public partial class App : Application
         _mainViewModel.RestoreAllHandler = RestoreAllFoldersAsync;
         _mainViewModel.SaveSettingsHandler = SaveSettingsAsync;
         _mainViewModel.ToggleStartupHandler = ToggleStartupAsync;
-        _mainViewModel.RefreshDesktopCandidatesHandler = () => _ = RefreshUiStateAsync();
+        _mainViewModel.ScanDesktopHandler = ScanDesktopAndRefreshAsync;
     }
 
     private async Task LoadConfigSummaryAsync()
@@ -145,6 +145,75 @@ public partial class App : Application
         {
             Dispatcher.UIThread.Post(() =>
                 _mainViewModel.RecordInfo($"Failed to load config: {ex.Message}"));
+        }
+    }
+
+    private async Task ScanDesktopAndRefreshAsync()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            _mainViewModel.IsScanning = true;
+            _mainViewModel.StatusText = "Scanning Desktop...";
+        });
+
+        try
+        {
+            if (_managedFolderService is not null)
+            {
+                IReadOnlyList<ManagedFolder> newlyOrphaned = await _managedFolderService.ReconcileOrphanedFoldersAsync();
+                if (newlyOrphaned.Count > 0)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                        _mainViewModel.RecordInfo($"Scan found {newlyOrphaned.Count} newly orphaned folder(s)."));
+                }
+            }
+
+            AppConfig config = await _configStore.LoadAsync();
+            SyncWatchers(config.Folders);
+
+            // Refresh icons for active folders whose contents may have changed while idle.
+            int refreshedIcons = 0;
+            if (_managedFolderService is not null)
+            {
+                bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+                foreach (ManagedFolder folder in config.Folders.Where(f => f.Status == ManagedFolderStatus.Active))
+                {
+                    if (await _managedFolderService.RefreshFolderIconAsync(folder.Id, _pluginRegistry.IconRenderers, isDark))
+                    {
+                        refreshedIcons++;
+                    }
+                }
+            }
+
+            config = await _configStore.LoadAsync();
+            IReadOnlyList<DesktopCandidateViewModel> candidates = ScanDesktopCandidates(config.Folders);
+            bool startupEnabled = _startupService.IsEnabled();
+            string summary = $"Scanned {DateTime.Now:HH:mm:ss} — {candidates.Count} unconverted";
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                ApplyThemeMode(config.Settings.ThemeMode);
+                _mainViewModel.LoadFromConfig(config, startupEnabled);
+                _mainViewModel.SetDesktopCandidates(candidates);
+                _mainViewModel.LastScanSummary = summary;
+                _mainViewModel.StatusText = refreshedIcons > 0
+                    ? $"Scan done: {candidates.Count} found, {refreshedIcons} icon(s) updated"
+                    : $"Scan done: {candidates.Count} unconverted folder(s)";
+                _mainViewModel.RecordInfo(_mainViewModel.StatusText);
+                UpdateTrayTooltip(config.Folders);
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Scan failed";
+                _mainViewModel.RecordInfo($"Scan Desktop error: {ex.Message}");
+            });
+        }
+        finally
+        {
+            Dispatcher.UIThread.Post(() => _mainViewModel.IsScanning = false);
         }
     }
 
@@ -179,39 +248,48 @@ public partial class App : Application
 
     private static IReadOnlyList<DesktopCandidateViewModel> ScanDesktopCandidates(IReadOnlyList<ManagedFolder> managedFolders)
     {
-        string desktopPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        if (!Directory.Exists(desktopPath))
-        {
-            return [];
-        }
+        string[] desktopRoots =
+        [
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)
+        ];
 
         var managedPaths = new HashSet<string>(
             managedFolders.Select(f => Path.GetFullPath(f.OriginalFolderPath).TrimEnd(Path.DirectorySeparatorChar)),
             StringComparer.OrdinalIgnoreCase);
 
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var candidates = new List<DesktopCandidateViewModel>();
 
-        foreach (string dir in Directory.EnumerateDirectories(desktopPath))
+        foreach (string desktopPath in desktopRoots)
         {
-            try
+            if (string.IsNullOrWhiteSpace(desktopPath) || !Directory.Exists(desktopPath))
             {
-                string fullDir = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar);
-                if (managedPaths.Contains(fullDir))
-                {
-                    continue;
-                }
-
-                FileAttributes attrs = File.GetAttributes(fullDir);
-                if ((attrs & (FileAttributes.Hidden | FileAttributes.System)) != 0)
-                {
-                    continue;
-                }
-
-                candidates.Add(new DesktopCandidateViewModel(fullDir, Path.GetFileName(fullDir)));
+                continue;
             }
-            catch
+
+            foreach (string dir in Directory.EnumerateDirectories(desktopPath))
             {
-                // Skip unreadable directories.
+                try
+                {
+                    string fullDir = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar);
+                    if (!seenPaths.Add(fullDir) || managedPaths.Contains(fullDir))
+                    {
+                        continue;
+                    }
+
+                    FileAttributes attrs = File.GetAttributes(fullDir);
+                    if ((attrs & (FileAttributes.Hidden | FileAttributes.System)) != 0)
+                    {
+                        continue;
+                    }
+
+                    candidates.Add(new DesktopCandidateViewModel(fullDir, Path.GetFileName(fullDir)));
+                }
+                catch
+                {
+                    // Skip unreadable directories.
+                }
             }
         }
 
@@ -545,15 +623,15 @@ public partial class App : Application
         var openSettingsItem = new NativeMenuItem("Open Settings");
         openSettingsItem.Click += (_, _) => ShowMainWindow();
 
-        var restoreAllItem = new NativeMenuItem("Restore All Folders");
-        restoreAllItem.Click += (_, _) => HandleRestoreAll();
+        var scanDesktopItem = new NativeMenuItem("Scan Desktop");
+        scanDesktopItem.Click += (_, _) => _ = ScanDesktopAndRefreshAsync();
 
         var exitItem = new NativeMenuItem("Exit");
         exitItem.Click += (_, _) => ShutdownApp(desktop);
 
         var menu = new NativeMenu();
         menu.Items.Add(openSettingsItem);
-        menu.Items.Add(restoreAllItem);
+        menu.Items.Add(scanDesktopItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 

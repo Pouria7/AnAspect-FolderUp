@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using DesktopFolders.App.ViewModels;
@@ -32,6 +33,14 @@ public partial class MainWindow : Window
         }
 
         base.OnClosing(e);
+    }
+
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
+        }
     }
 
     private async void OnConvertAnyFolderClick(object? sender, RoutedEventArgs e)
