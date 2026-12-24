@@ -10,7 +10,7 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 - `src/DesktopFolders.App` — Avalonia UI desktop host living in the System Tray with single-instance Mutex enforcement.
 - `tests/DesktopFolders.Tests` — Unit and IPC integration tests.
 
-## Current Status: Phase 3
+## Current Status: Phase 4
 
 ### Phase 1
 - [x] Solution & project scaffolding (`Abstractions`, `Core`, `Win32`, `App`, `Tests`)
@@ -27,15 +27,21 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 
 ### Phase 3
 - [x] `FolderContentService`, `PopupPositionCalculator` (cursor-anchored + working-area clamping + multi-monitor DPI), `PopupSizeMetrics`, `DefaultFluentThemeProvider`, `ShellItemLauncher`
-- [x] Transparent full-screen `PopupOverlayWindow` with backdrop click, `Esc`, and focus-loss dismissal + entrance animation + zero-leak icon bitmap disposal
+- [x] Native Windows 11 Acrylic-blurred popup window (`DwmSetWindowAttribute` rounded corners) with smooth open/close/hover animations and click-outside/`Esc`/focus-loss dismissal
 - [x] `OpenPopup` IPC wiring + **Preview Desktop** / **Pick Folder...** controls in Main Window for human testing
 - [x] Phase 3 unit tests
+
+### Phase 4
+- [x] Collision-safe `FileDropService` (files & directories, self-drop guard, cross-volume fallback) + `MoveFiles` IPC wiring
+- [x] Debounced per-folder `FolderWatcherManager` for automatic dynamic icon refreshes
+- [x] `ShortcutWatcherService`, startup orphan reconciliation, and `RecreateShortcutAsync` recovery preserving hidden folders
+- [x] Phase 4 unit & integration tests
 
 ## Planned Phases
 
 1. **Phase 1:** Project Setup, Tray Host & IPC (done)
 2. **Phase 2:** Win32 Interop & Dynamic Adaptive Icon Engine (done)
-3. **Phase 3:** Instant Popup Window & Overlay Dismissal (done)
-4. **Phase 4:** Drag & Drop + FileSystemWatchers (next)
-5. **Phase 5:** Main Configuration App & Theming
+3. **Phase 3:** Instant Popup Window & Acrylic Backdrop (done)
+4. **Phase 4:** Drag & Drop + FileSystemWatchers (done)
+5. **Phase 5:** Main Configuration App & Theming (next)
 6. **Phase 6:** Polish, Multi-Monitor DPI & Edge Cases
