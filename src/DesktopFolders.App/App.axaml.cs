@@ -15,6 +15,7 @@ using DesktopFolders.Core.Plugins;
 using DesktopFolders.Core.Popup;
 using DesktopFolders.Core.Services;
 using DesktopFolders.Core.Storage;
+using DesktopFolders.Core.Watchers;
 using DesktopFolders.Win32.Services;
 
 namespace DesktopFolders.App;
@@ -25,6 +26,9 @@ public partial class App : Application
     private readonly MainWindowViewModel _mainViewModel = new();
     private readonly FolderContentService _folderContentService = new();
     private readonly DefaultFluentThemeProvider _defaultThemeProvider = new();
+    private readonly FileDropService _fileDropService = new();
+    private readonly FolderWatcherManager _folderWatchers = new();
+    private readonly ShortcutWatcherService _shortcutWatcher = new();
 
     private ShellIconExtractor? _iconExtractor;
     private ManagedFolderService? _managedFolderService;
@@ -71,6 +75,13 @@ public partial class App : Application
             shortcutService,
             dynamicIconService,
             notificationService);
+        _managedFolderService.ShortcutIntentionallyDeleted += (_, path) =>
+            _shortcutWatcher.SuppressPathBriefly(path);
+
+        _folderWatchers.FolderContentChanged += (_, folderId) =>
+            _ = HandleWatchedFolderChangedAsync(folderId);
+        _shortcutWatcher.ManagedShortcutRemoved += (_, folderId) =>
+            _ = HandleManagedShortcutRemovedAsync(folderId);
 
         _pluginRegistry = PluginLoader.LoadFromDirectory(AppPaths.PluginsDirectory);
         _mainViewModel.LoadedPluginCount = _pluginRegistry.TotalExtensionCount;
@@ -98,7 +109,20 @@ public partial class App : Application
     {
         try
         {
+            if (_managedFolderService is not null)
+            {
+                IReadOnlyList<ManagedFolder> orphaned = await _managedFolderService.ReconcileOrphanedFoldersAsync();
+                foreach (ManagedFolder folder in orphaned)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                        _mainViewModel.RecordInfo(
+                            $"ORPHANED — Shortcut missing for '{folder.DisplayName}'. Original folder is still hidden at '{folder.OriginalFolderPath}'."));
+                }
+            }
+
             var config = await _configStore.LoadAsync();
+            SyncWatchers(config.Folders);
+
             Dispatcher.UIThread.Post(() =>
             {
                 _mainViewModel.ManagedFolderCount = config.Folders.Count;
@@ -111,6 +135,122 @@ public partial class App : Application
                 _mainViewModel.RecordInfo($"Failed to load config: {ex.Message}");
             });
         }
+    }
+
+    private void SyncWatchers(IReadOnlyList<ManagedFolder> folders)
+    {
+        _folderWatchers.SyncWatchers(folders);
+        _shortcutWatcher.SyncWatchers(folders);
+    }
+
+    private async Task HandleWatchedFolderChangedAsync(string folderId)
+    {
+        if (_managedFolderService is null || _isShuttingDown)
+        {
+            return;
+        }
+
+        try
+        {
+            var config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            bool updated = await _managedFolderService.RefreshFolderIconAsync(
+                folderId,
+                _pluginRegistry.IconRenderers,
+                isDark);
+
+            if (updated)
+            {
+                Dispatcher.UIThread.Post(() =>
+                    _mainViewModel.RecordInfo($"Refreshed dynamic icon for folder '{folderId}'."));
+            }
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Icon refresh failed for '{folderId}': {ex.Message}"));
+        }
+    }
+
+    private async Task HandleManagedShortcutRemovedAsync(string folderId)
+    {
+        if (_managedFolderService is null || _isShuttingDown)
+        {
+            return;
+        }
+
+        try
+        {
+            bool marked = await _managedFolderService.MarkFolderOrphanedAsync(folderId);
+            if (!marked)
+            {
+                return;
+            }
+
+            var config = await _configStore.LoadAsync();
+            SyncWatchers(config.Folders);
+
+            ManagedFolder? folder = config.Folders.FirstOrDefault(
+                f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+            string name = folder?.DisplayName ?? folderId;
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = $"Shortcut removed for '{name}' — original folder kept hidden (Orphaned)";
+                _mainViewModel.RecordInfo(
+                    $"ORPHANED — Shortcut removed for '{name}'. Original folder preserved at '{folder?.OriginalFolderPath}'.");
+                if (_trayIcon is not null)
+                {
+                    _trayIcon.ToolTipText = $"AnAspect FolderUp — '{name}' shortcut removed (orphaned)";
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Orphan handling failed for '{folderId}': {ex.Message}"));
+        }
+    }
+
+    private async Task HandleMoveFilesAsync(string? folderId, IReadOnlyList<string>? droppedPaths)
+    {
+        if (string.IsNullOrWhiteSpace(folderId) || droppedPaths is null || droppedPaths.Count == 0)
+        {
+            return;
+        }
+
+        var config = await _configStore.LoadAsync();
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        if (folder is null)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"MoveFiles failed: unknown folder '{folderId}'."));
+            return;
+        }
+
+        FileDropResult result = await Task.Run(() =>
+            _fileDropService.MoveItems(folder.OriginalFolderPath, droppedPaths));
+
+        if (result.MovedCount > 0 && _managedFolderService is not null)
+        {
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            await _managedFolderService.RefreshFolderIconAsync(folder.Id, _pluginRegistry.IconRenderers, isDark);
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _mainViewModel.StatusText =
+                $"Moved {result.MovedCount} item(s) into '{folder.DisplayName}'" +
+                (result.FailedCount > 0 ? $" ({result.FailedCount} failed)" : string.Empty);
+            _mainViewModel.RecordInfo(_mainViewModel.StatusText);
+
+            foreach (string err in result.Errors)
+            {
+                _mainViewModel.RecordInfo(err);
+            }
+        });
     }
 
     private void InitializeTrayIcon(IClassicDesktopStyleApplicationLifetime desktop)
@@ -183,8 +323,7 @@ public partial class App : Application
                 break;
 
             case IpcCommandType.MoveFiles:
-                _mainViewModel.StatusText =
-                    $"MoveFiles requested: {message.DroppedPaths?.Count ?? 0} item(s) → '{message.FolderId ?? "(none)"}' (Phase 4)";
+                _ = HandleMoveFilesAsync(message.FolderId, message.DroppedPaths);
                 break;
 
             case IpcCommandType.Ping:
@@ -325,6 +464,7 @@ public partial class App : Application
         {
             int restored = await _managedFolderService.RestoreAllFoldersAsync();
             var config = await _configStore.LoadAsync();
+            SyncWatchers(config.Folders);
             Dispatcher.UIThread.Post(() =>
             {
                 _mainViewModel.ManagedFolderCount = config.Folders.Count;
@@ -406,6 +546,9 @@ public partial class App : Application
             _trayIcon.Dispose();
             _trayIcon = null;
         }
+
+        _folderWatchers.Dispose();
+        _shortcutWatcher.Dispose();
 
         _ipcServer?.Dispose();
         _ipcServer = null;
