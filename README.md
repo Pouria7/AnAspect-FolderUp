@@ -10,7 +10,7 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 - `src/DesktopFolders.App` — Avalonia UI desktop host living in the System Tray with single-instance Mutex enforcement.
 - `tests/DesktopFolders.Tests` — Unit and IPC integration tests.
 
-## Current Status: Phase 4
+## Current Status: Phase 5
 
 ### Phase 1
 - [x] Solution & project scaffolding (`Abstractions`, `Core`, `Win32`, `App`, `Tests`)
@@ -27,8 +27,8 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 
 ### Phase 3
 - [x] `FolderContentService`, `PopupPositionCalculator` (cursor-anchored + working-area clamping + multi-monitor DPI), `PopupSizeMetrics`, `DefaultFluentThemeProvider`, `ShellItemLauncher`
-- [x] Native Windows 11 Acrylic-blurred popup window (`DwmSetWindowAttribute` rounded corners) with smooth open/close/hover animations and click-outside/`Esc`/focus-loss dismissal
-- [x] `OpenPopup` IPC wiring + **Preview Desktop** / **Pick Folder...** controls in Main Window for human testing
+- [x] Native Windows 11 `AcrylicBlur` popup window (`DwmSetWindowAttribute` window-level rounded corners) with smooth open/close/hover animations and click-outside/`Esc`/focus-loss dismissal
+- [x] `OpenPopup` IPC wiring + popup preview tools
 - [x] Phase 3 unit tests
 
 ### Phase 4
@@ -37,11 +37,19 @@ A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia 
 - [x] `ShortcutWatcherService`, startup orphan reconciliation, and `RecreateShortcutAsync` recovery preserving hidden folders
 - [x] Phase 4 unit & integration tests
 
+### Phase 5
+- [x] Full Windows 11 Fluent **Main Configuration App** with sidebar navigation (**Managed Folders**, **Orphaned**, **Settings**, **Activity Log**)
+- [x] Desktop quick-convert scanner, arbitrary folder picker, inline rename, preview, icon refresh, and single/all restore
+- [x] Prominent **Orphaned Folders** banner & recovery view (**Recreate Shortcut** / **Unhide Folder**)
+- [x] Live **Dark / Light / System** theming synchronized across Main App & Popup
+- [x] Per-user **Start with Windows** toggle via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`--minimized`, no Admin required)
+- [x] Phase 5 unit & integration tests
+
 ## Planned Phases
 
 1. **Phase 1:** Project Setup, Tray Host & IPC (done)
 2. **Phase 2:** Win32 Interop & Dynamic Adaptive Icon Engine (done)
 3. **Phase 3:** Instant Popup Window & Acrylic Backdrop (done)
 4. **Phase 4:** Drag & Drop + FileSystemWatchers (done)
-5. **Phase 5:** Main Configuration App & Theming (next)
-6. **Phase 6:** Polish, Multi-Monitor DPI & Edge Cases
+5. **Phase 5:** Main Configuration App & Theming (done)
+6. **Phase 6:** Polish, Multi-Monitor DPI & Edge Cases (next)
