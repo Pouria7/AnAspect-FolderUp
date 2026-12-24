@@ -39,3 +39,7 @@ Desktop.ini
 *.tmp
 *.bak
 *.swp
+
+# Internal agent working documentation
+.agent/
+
