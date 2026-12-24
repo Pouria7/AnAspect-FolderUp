@@ -44,7 +44,8 @@ public sealed class DynamicIconService
         ManagedFolder folder,
         AppSettings settings,
         IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
-        bool isDarkTheme = true)
+        bool isDarkTheme = true,
+        bool forceRefresh = false)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(settings);
@@ -63,7 +64,8 @@ public sealed class DynamicIconService
         string hash = ComputeShortHash(icoBytes);
         string newIconPath = Path.Combine(_iconsDirectory, $"{folder.Id}_{hash}.ico");
 
-        if (string.Equals(folder.CurrentIconPath, newIconPath, StringComparison.OrdinalIgnoreCase) &&
+        if (!forceRefresh &&
+            string.Equals(folder.CurrentIconPath, newIconPath, StringComparison.OrdinalIgnoreCase) &&
             File.Exists(newIconPath))
         {
             return false;

@@ -107,6 +107,7 @@ public sealed class ManagedFolderService
         string folderId,
         IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
         bool isDarkTheme = true,
+        bool forceRefresh = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folderId);
@@ -120,7 +121,7 @@ public sealed class ManagedFolderService
             return false;
         }
 
-        bool updated = _iconService.RefreshIcon(folder, config.Settings, pluginRenderers, isDarkTheme);
+        bool updated = _iconService.RefreshIcon(folder, config.Settings, pluginRenderers, isDarkTheme, forceRefresh);
         if (updated)
         {
             await _configStore.SaveAsync(config, cancellationToken).ConfigureAwait(false);

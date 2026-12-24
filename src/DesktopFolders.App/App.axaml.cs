@@ -343,7 +343,7 @@ public partial class App : Application
 
     private async Task RefreshFolderIconFromUiAsync(string folderId)
     {
-        await HandleWatchedFolderChangedAsync(folderId);
+        await HandleWatchedFolderChangedAsync(folderId, forceRefresh: true);
         await RefreshUiStateAsync();
     }
 
@@ -513,7 +513,7 @@ public partial class App : Application
         _shortcutWatcher.SyncWatchers(folders);
     }
 
-    private async Task HandleWatchedFolderChangedAsync(string folderId)
+    private async Task HandleWatchedFolderChangedAsync(string folderId, bool forceRefresh = false)
     {
         if (_managedFolderService is null || _isShuttingDown)
         {
@@ -527,7 +527,8 @@ public partial class App : Application
             bool updated = await _managedFolderService.RefreshFolderIconAsync(
                 folderId,
                 _pluginRegistry.IconRenderers,
-                isDark);
+                isDark,
+                forceRefresh);
 
             if (updated)
             {
@@ -769,7 +770,7 @@ public partial class App : Application
 
     private async Task RefreshActivePopupAsync(string folderId)
     {
-        await HandleWatchedFolderChangedAsync(folderId);
+        await HandleWatchedFolderChangedAsync(folderId, forceRefresh: true);
         await ReloadPopupInPlaceAsync(folderId);
     }
 

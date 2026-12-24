@@ -28,7 +28,9 @@ public partial class PopupOverlayWindow : Window
 {
     private const double OpenDurationMs = 200.0;
     private const double CloseDurationMs = 110.0;
-    private const double DragThresholdPx = 6.0;
+    private const double DragThresholdPx = 8.0;
+
+    private static readonly IBrush DropHighlightBrush = new SolidColorBrush(Color.Parse("#AA9B72FF"));
 
     private static readonly DataFormat<string> PopupItemFormat =
         DataFormat.CreateStringApplicationFormat("folderup-popup-item");
@@ -53,10 +55,11 @@ public partial class PopupOverlayWindow : Window
     private bool _isClosingAnimated;
     private bool _allowClose;
 
-    // Drag & Drop state
+    // Drag & Drop state (tracked in-process because Windows OLE strips custom formats next to CF_HDROP)
     private Point? _dragStartPoint;
     private PointerPressedEventArgs? _dragStartEventArgs;
     private PopupItemViewModel? _dragCandidateItem;
+    private string? _activeDraggedItemPath;
     private bool _isDragging;
     private bool _suppressNextClick;
     private bool _dropHandledInsidePopup;
@@ -119,6 +122,7 @@ public partial class PopupOverlayWindow : Window
         _isOpening = true;
         _isClosingAnimated = false;
         _isDragging = false;
+        _activeDraggedItemPath = null;
         _suppressNextClick = false;
         PopupCard.IsHitTestVisible = true;
 
@@ -296,6 +300,7 @@ public partial class PopupOverlayWindow : Window
             button.AddHandler(PointerMovedEvent, OnTilePointerMoved, RoutingStrategies.Tunnel);
             button.AddHandler(PointerReleasedEvent, OnTilePointerReleased, RoutingStrategies.Tunnel);
             button.AddHandler(DragDrop.DragOverEvent, OnTileDragOver);
+            button.AddHandler(DragDrop.DragLeaveEvent, OnTileDragLeave);
             button.AddHandler(DragDrop.DropEvent, OnTileDrop);
         }
     }
@@ -308,6 +313,7 @@ public partial class PopupOverlayWindow : Window
             button.RemoveHandler(PointerMovedEvent, OnTilePointerMoved);
             button.RemoveHandler(PointerReleasedEvent, OnTilePointerReleased);
             button.RemoveHandler(DragDrop.DragOverEvent, OnTileDragOver);
+            button.RemoveHandler(DragDrop.DragLeaveEvent, OnTileDragLeave);
             button.RemoveHandler(DragDrop.DropEvent, OnTileDrop);
         }
     }
@@ -356,6 +362,7 @@ public partial class PopupOverlayWindow : Window
         _dragStartEventArgs = null;
         _dragCandidateItem = null;
         _isDragging = true;
+        _activeDraggedItemPath = item.FullPath;
         _suppressNextClick = true;
         _dropHandledInsidePopup = false;
 
@@ -387,6 +394,7 @@ public partial class PopupOverlayWindow : Window
         finally
         {
             _isDragging = false;
+            _activeDraggedItemPath = null;
 
             if (IsVisible && !_isClosingAnimated)
             {
@@ -413,10 +421,18 @@ public partial class PopupOverlayWindow : Window
 
     private void OnTileDragOver(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.Contains(PopupItemFormat))
+        if (_isDragging && !string.IsNullOrWhiteSpace(_activeDraggedItemPath))
         {
             e.DragEffects = DragDropEffects.Move;
             e.Handled = true;
+
+            if (sender is Button tile &&
+                tile.DataContext is PopupItemViewModel targetItem &&
+                !string.Equals(targetItem.FullPath, _activeDraggedItemPath, StringComparison.OrdinalIgnoreCase))
+            {
+                tile.BorderBrush = DropHighlightBrush;
+            }
+
             return;
         }
 
@@ -427,27 +443,46 @@ public partial class PopupOverlayWindow : Window
         }
     }
 
+    private static void OnTileDragLeave(object? sender, DragEventArgs e)
+    {
+        if (sender is Button tile)
+        {
+            tile.ClearValue(BorderBrushProperty);
+        }
+    }
+
     private async void OnTileDrop(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.Contains(PopupItemFormat) &&
+        if (sender is Button tile)
+        {
+            tile.ClearValue(BorderBrushProperty);
+        }
+
+        // Recognize internal drag directly in-process (Windows OLE drops custom formats next to CF_HDROP).
+        if (_isDragging &&
+            !string.IsNullOrWhiteSpace(_activeDraggedItemPath) &&
             sender is Control { DataContext: PopupItemViewModel targetItem })
         {
             e.Handled = true;
             _dropHandledInsidePopup = true;
 
-            string? draggedPath = e.DataTransfer.TryGetValue(PopupItemFormat);
-            if (!string.IsNullOrWhiteSpace(draggedPath) &&
-                !string.Equals(draggedPath, targetItem.FullPath, StringComparison.OrdinalIgnoreCase) &&
-                ReorderRequested is not null)
+            string draggedPath = _activeDraggedItemPath;
+            if (!string.Equals(draggedPath, targetItem.FullPath, StringComparison.OrdinalIgnoreCase))
             {
-                string draggedName = Path.GetFileName(draggedPath);
-                string targetName = Path.GetFileName(targetItem.FullPath);
+                // Snapshot current names BEFORE in-place reorder.
                 var currentNames = _viewModel.Items
                     .Select(i => Path.GetFileName(i.FullPath))
                     .Where(n => !string.IsNullOrEmpty(n))
                     .ToList();
 
-                await ReorderRequested(_viewModel.FolderId, draggedName, targetName, currentNames);
+                ReorderItemsInPlace(draggedPath, targetItem.FullPath);
+
+                if (ReorderRequested is not null)
+                {
+                    string draggedName = Path.GetFileName(draggedPath);
+                    string targetName = Path.GetFileName(targetItem.FullPath);
+                    await ReorderRequested(_viewModel.FolderId, draggedName, targetName, currentNames);
+                }
             }
 
             return;
@@ -456,9 +491,34 @@ public partial class PopupOverlayWindow : Window
         await HandleExternalFileDropAsync(e);
     }
 
+    private void ReorderItemsInPlace(string draggedPath, string targetPath)
+    {
+        int fromIndex = -1;
+        int toIndex = -1;
+
+        for (int i = 0; i < _viewModel.Items.Count; i++)
+        {
+            string p = _viewModel.Items[i].FullPath;
+            if (fromIndex < 0 && string.Equals(p, draggedPath, StringComparison.OrdinalIgnoreCase))
+            {
+                fromIndex = i;
+            }
+            if (toIndex < 0 && string.Equals(p, targetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                toIndex = i;
+            }
+        }
+
+        if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex)
+        {
+            _viewModel.Items.Move(fromIndex, toIndex);
+        }
+    }
+
     private void OnCardDragOver(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.Contains(DataFormat.File) || e.DataTransfer.Contains(PopupItemFormat))
+        if ((_isDragging && !string.IsNullOrWhiteSpace(_activeDraggedItemPath)) ||
+            e.DataTransfer.Contains(DataFormat.File))
         {
             e.DragEffects = DragDropEffects.Move;
             e.Handled = true;
@@ -467,8 +527,9 @@ public partial class PopupOverlayWindow : Window
 
     private async void OnCardDrop(object? sender, DragEventArgs e)
     {
-        if (e.DataTransfer.Contains(PopupItemFormat))
+        if (_isDragging && !string.IsNullOrWhiteSpace(_activeDraggedItemPath))
         {
+            // Dropped onto empty space inside the same popup — cancel external move cleanly.
             _dropHandledInsidePopup = true;
             e.Handled = true;
             return;
