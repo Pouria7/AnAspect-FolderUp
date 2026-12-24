@@ -14,12 +14,12 @@ public readonly record struct PopupSizeMetrics(
 {
     public static PopupSizeMetrics FromSize(PopupIconSize size) => size switch
     {
-        PopupIconSize.Small => new PopupSizeMetrics(IconSize: 32, TileWidth: 76, TileHeight: 78, Columns: 4, CardWidth: 356),
-        PopupIconSize.Large => new PopupSizeMetrics(IconSize: 56, TileWidth: 108, TileHeight: 110, Columns: 3, CardWidth: 380),
-        _ => new PopupSizeMetrics(IconSize: 44, TileWidth: 92, TileHeight: 94, Columns: 4, CardWidth: 420)
+        PopupIconSize.Small => new PopupSizeMetrics(IconSize: 32, TileWidth: 82, TileHeight: 88, Columns: 4, CardWidth: 380),
+        PopupIconSize.Large => new PopupSizeMetrics(IconSize: 56, TileWidth: 114, TileHeight: 120, Columns: 3, CardWidth: 402),
+        _ => new PopupSizeMetrics(IconSize: 44, TileWidth: 98, TileHeight: 104, Columns: 4, CardWidth: 448)
     };
 
-    public double EstimateCardHeight(int itemCount, double maxGridHeight = 416)
+    public double EstimateCardHeight(int itemCount, double maxGridHeight = 448)
     {
         const double headerAndFooterAndPadding = 122; // header + padding + footer + borders
         if (itemCount <= 0)
@@ -28,7 +28,7 @@ public readonly record struct PopupSizeMetrics(
         }
 
         int rows = (int)Math.Ceiling(itemCount / (double)Columns);
-        double gridHeight = Math.Min(maxGridHeight, rows * (TileHeight + 6));
+        double gridHeight = Math.Min(maxGridHeight, rows * (TileHeight + 8));
         return headerAndFooterAndPadding + gridHeight;
     }
 }

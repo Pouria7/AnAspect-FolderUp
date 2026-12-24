@@ -6,7 +6,7 @@
         Title="FolderUp Popup"
         WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        TransparencyLevelHint="Transparent"
+        TransparencyLevelHint="AcrylicBlur"
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"
@@ -23,7 +23,7 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="5,7" />
+            <Setter Property="Padding" Value="6,8" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Top" />
@@ -121,7 +121,7 @@
 
             <!-- Items Grid -->
             <Panel Grid.Row="1">
-                <ScrollViewer MaxHeight="416"
+                <ScrollViewer MaxHeight="448"
                               IsVisible="{Binding HasItems}"
                               HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto">
@@ -137,7 +137,7 @@
                                 <Button Classes="popup-tile"
                                         Width="{Binding $parent[Window].((vm:PopupViewModel)DataContext).TileWidth}"
                                         Height="{Binding $parent[Window].((vm:PopupViewModel)DataContext).TileHeight}"
-                                        Margin="3"
+                                        Margin="4"
                                         ToolTip.Tip="{Binding DisplayName}"
                                         Click="OnItemButtonClick"
                                         ContextRequested="OnItemContextRequested">
@@ -161,7 +161,7 @@
                                                    TextWrapping="Wrap"
                                                    TextTrimming="CharacterEllipsis"
                                                    MaxLines="2"
-                                                   LineHeight="14" />
+                                                   LineHeight="15.5" />
                                     </StackPanel>
                                 </Button>
                             </DataTemplate>
