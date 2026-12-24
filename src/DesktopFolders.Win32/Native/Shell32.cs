@@ -1,0 +1,24 @@
+using System.Runtime.InteropServices;
+
+namespace DesktopFolders.Win32.Native;
+
+internal static class Shell32
+{
+    internal const uint SHCNE_UPDATEITEM = 0x00002000;
+    internal const uint SHCNF_PATHW = 0x0005;
+    internal const uint SHCNF_FLUSH = 0x1000;
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    internal static extern void SHChangeNotify(
+        uint wEventId,
+        uint uFlags,
+        string dwItem1,
+        IntPtr dwItem2);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    internal static extern int SHCreateItemFromParsingName(
+        [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+        IntPtr pbc,
+        in Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory ppv);
+}
