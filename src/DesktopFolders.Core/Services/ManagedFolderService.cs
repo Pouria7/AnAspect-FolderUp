@@ -177,6 +177,69 @@ public sealed class ManagedFolderService
         return restoredCount;
     }
 
+    public async Task<bool> RenameFolderAsync(
+        string folderId,
+        string newDisplayName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderId);
+
+        string sanitized = SanitizeDisplayName(newDisplayName);
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            throw new ArgumentException("Display name cannot be empty.", nameof(newDisplayName));
+        }
+
+        AppConfig config = await _configStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        if (folder is null)
+        {
+            return false;
+        }
+
+        string oldShortcutPath = folder.ShortcutPath;
+        string? shortcutDir = Path.GetDirectoryName(oldShortcutPath);
+        string newShortcutPath = string.IsNullOrEmpty(shortcutDir)
+            ? $"{sanitized}.lnk"
+            : Path.Combine(shortcutDir, $"{sanitized}.lnk");
+
+        bool shortcutPathChanged = !string.Equals(
+            Path.GetFullPath(oldShortcutPath),
+            Path.GetFullPath(newShortcutPath),
+            StringComparison.OrdinalIgnoreCase);
+
+        if (shortcutPathChanged && File.Exists(oldShortcutPath))
+        {
+            if (File.Exists(newShortcutPath))
+            {
+                throw new IOException($"A shortcut named '{sanitized}.lnk' already exists.");
+            }
+
+            ShortcutIntentionallyDeleted?.Invoke(this, oldShortcutPath);
+            File.Move(oldShortcutPath, newShortcutPath);
+            _notificationService.NotifyItemUpdated(newShortcutPath);
+        }
+
+        folder.DisplayName = sanitized;
+        folder.ShortcutPath = newShortcutPath;
+        await _configStore.SaveAsync(config, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private static string SanitizeDisplayName(string rawName)
+    {
+        if (string.IsNullOrWhiteSpace(rawName))
+        {
+            return string.Empty;
+        }
+
+        char[] invalid = Path.GetInvalidFileNameChars();
+        string cleaned = new(rawName.Trim().Where(c => !invalid.Contains(c)).ToArray());
+        return cleaned.Trim();
+    }
+
     public async Task<bool> MarkFolderOrphanedAsync(string folderId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folderId);
