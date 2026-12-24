@@ -18,6 +18,12 @@ public sealed class ManagedFolderService
     private readonly DynamicIconService _iconService;
     private readonly IShellNotificationService _notificationService;
 
+    /// <summary>
+    /// Raised right before a managed shortcut file is intentionally deleted (e.g. during Restore)
+    /// so shortcut watchers can suppress false-positive orphan alerts.
+    /// </summary>
+    public event EventHandler<string>? ShortcutIntentionallyDeleted;
+
     public ManagedFolderService(
         ConfigStore configStore,
         IFolderVisibilityService visibilityService,
@@ -171,10 +177,92 @@ public sealed class ManagedFolderService
         return restoredCount;
     }
 
+    public async Task<bool> MarkFolderOrphanedAsync(string folderId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderId);
+
+        AppConfig config = await _configStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        if (folder is null || folder.Status == ManagedFolderStatus.Orphaned)
+        {
+            return false;
+        }
+
+        folder.Status = ManagedFolderStatus.Orphaned;
+        await _configStore.SaveAsync(config, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    public async Task<bool> RecreateShortcutAsync(
+        string folderId,
+        string appExecutablePath,
+        IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
+        bool isDarkTheme = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(appExecutablePath);
+
+        AppConfig config = await _configStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        if (folder is null)
+        {
+            return false;
+        }
+
+        var descriptor = new ShortcutDescriptor(
+            ShortcutPath: folder.ShortcutPath,
+            TargetPath: appExecutablePath,
+            Arguments: $"--open \"{folder.Id}\"",
+            WorkingDirectory: Path.GetDirectoryName(appExecutablePath),
+            Description: $"Dynamic Folder: {folder.DisplayName}");
+
+        _shortcutService.CreateOrUpdateShortcut(descriptor);
+
+        // Force icon re-application onto the newly created shortcut.
+        folder.CurrentIconPath = null;
+        folder.Status = ManagedFolderStatus.Active;
+        _iconService.RefreshIcon(folder, config.Settings, pluginRenderers, isDarkTheme);
+
+        await _configStore.SaveAsync(config, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<ManagedFolder>> ReconcileOrphanedFoldersAsync(CancellationToken cancellationToken = default)
+    {
+        AppConfig config = await _configStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var newlyOrphaned = new List<ManagedFolder>();
+
+        foreach (ManagedFolder folder in config.Folders)
+        {
+            if (folder.Status == ManagedFolderStatus.Active && !File.Exists(folder.ShortcutPath))
+            {
+                folder.Status = ManagedFolderStatus.Orphaned;
+                newlyOrphaned.Add(folder);
+            }
+        }
+
+        if (newlyOrphaned.Count > 0)
+        {
+            await _configStore.SaveAsync(config, cancellationToken).ConfigureAwait(false);
+        }
+
+        return newlyOrphaned;
+    }
+
     private void RestoreFolderArtifacts(ManagedFolder folder)
     {
         _visibilityService.UnhideFolder(folder.OriginalFolderPath);
         _notificationService.NotifyItemUpdated(folder.OriginalFolderPath);
+
+        if (!string.IsNullOrWhiteSpace(folder.ShortcutPath))
+        {
+            ShortcutIntentionallyDeleted?.Invoke(this, folder.ShortcutPath);
+        }
 
         TryDeleteFile(folder.ShortcutPath);
         if (!string.IsNullOrWhiteSpace(folder.CurrentIconPath))
