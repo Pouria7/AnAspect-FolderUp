@@ -14,12 +14,13 @@ using DesktopFolders.Core.Icons;
 using DesktopFolders.Core.Models;
 using DesktopFolders.Core.Popup;
 using DesktopFolders.Core.Services.Platform;
+using DesktopFolders.Win32.Services;
 
 namespace DesktopFolders.App.Views;
 
 /// <summary>
-/// Card-sized borderless translucent glass window for dynamic folder popups.
-/// Uses smooth Stopwatch-driven open/close motion and zero-leak icon cleanup.
+/// Card-sized borderless Windows 11 Acrylic backdrop window for dynamic folder popups.
+/// Uses native DWM window-level rounded corners, smooth Stopwatch-driven open/close motion, and zero-leak icon cleanup.
 /// </summary>
 public partial class PopupOverlayWindow : Window
 {
@@ -95,7 +96,7 @@ public partial class PopupOverlayWindow : Window
 
         PopupSizeMetrics metrics = _viewModel.LoadSnapshot(snapshot, iconSize, tokens);
         Resources["PopupHoverBrush"] = _viewModel.HoverBrush;
-        Width = metrics.CardWidth + 32; // room for outer 16px shadow margin
+        Width = metrics.CardWidth;
 
         Screen? screen = Screens.ScreenFromPoint(new PixelPoint(cursorX, cursorY)) ?? Screens.Primary;
         _activeScaling = screen?.Scaling ?? 1.0;
@@ -106,14 +107,14 @@ public partial class PopupOverlayWindow : Window
             ? new ScreenRect(screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height)
             : screenBounds;
 
-        double estimatedHeight = metrics.EstimateCardHeight(snapshot.VisibleItems.Count) + 32;
+        double estimatedHeight = metrics.EstimateCardHeight(snapshot.VisibleItems.Count);
         PopupPlacement placement = PopupPositionCalculator.Calculate(
             cursorX,
             cursorY,
             screenBounds,
             workingArea,
             _activeScaling,
-            metrics.CardWidth + 32,
+            metrics.CardWidth,
             estimatedHeight);
 
         _targetPixelX = screenBounds.X + (int)Math.Round(placement.Left * _activeScaling);
@@ -127,10 +128,11 @@ public partial class PopupOverlayWindow : Window
             Show();
         }
 
+        ApplyNativeRoundedCorners();
         Activate();
         Focus();
 
-        // Start animation on the next render tick so DWM presents frame 0 cleanly.
+        // Start animation on the next render tick so DWM presents frame 0 cleanly with blur active.
         Dispatcher.UIThread.Post(() =>
         {
             _isOpening = false;
@@ -192,6 +194,18 @@ public partial class PopupOverlayWindow : Window
         CancelIconLoading();
         _viewModel.Dispose();
         base.OnClosing(e);
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        ApplyNativeRoundedCorners();
+    }
+
+    private void ApplyNativeRoundedCorners()
+    {
+        IntPtr hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        WindowBackdropHelper.ApplyRoundedCorners(hwnd);
     }
 
     private void OnWindowDeactivated(object? sender, EventArgs e)

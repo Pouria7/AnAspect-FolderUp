@@ -72,11 +72,9 @@
 
     <Border x:Name="PopupCard"
             Background="{Binding CardBackground}"
-            BorderBrush="{Binding CardBorder}"
-            BorderThickness="1"
-            CornerRadius="{Binding CardCornerRadius}"
-            BoxShadow="0 16 40 0 #66000000"
-            Margin="16"
+            BorderThickness="0"
+            CornerRadius="0"
+            Margin="0"
             Padding="14"
             RenderTransformOrigin="50%,50%">
         <Grid x:Name="ContentHost"
