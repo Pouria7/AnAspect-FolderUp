@@ -28,6 +28,7 @@ public partial class PopupOverlayWindow : Window
     private const double CloseDurationMs = 110.0;
 
     private readonly PopupViewModel _viewModel = new();
+    private readonly PopupBackdropWindow _backdropWindow = new();
     private readonly ScaleTransform _contentScale = new(1, 1);
     private readonly DispatcherTimer _animationTimer;
     private readonly Stopwatch _animationStopwatch = new();
@@ -64,6 +65,7 @@ public partial class PopupOverlayWindow : Window
         };
         _animationTimer.Tick += OnAnimationTick;
 
+        _backdropWindow.DismissRequested += (_, _) => Dismiss();
         Deactivated += OnWindowDeactivated;
     }
 
@@ -123,9 +125,15 @@ public partial class PopupOverlayWindow : Window
         int startOffsetPx = (int)Math.Round(14.0 * _activeScaling);
         ApplyWindowFrame(opacity: 0.0, scale: 0.95, pixelY: _targetPixelY + startOffsetPx);
 
+        // Show invisible click-catcher backdrop FIRST and underneath the popup window.
+        _backdropWindow.ShowCoveringScreen(
+            new PixelPoint(screenBounds.X, screenBounds.Y),
+            screenBounds.Width / _activeScaling,
+            screenBounds.Height / _activeScaling);
+
         if (!IsVisible)
         {
-            Show();
+            Show(_backdropWindow);
         }
 
         ApplyNativeRoundedCorners();
@@ -192,6 +200,8 @@ public partial class PopupOverlayWindow : Window
 
         StopAnimation();
         CancelIconLoading();
+        _backdropWindow.AllowCloseForShutdown();
+        _backdropWindow.Close();
         _viewModel.Dispose();
         base.OnClosing(e);
     }
@@ -210,7 +220,7 @@ public partial class PopupOverlayWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        if (!_isOpening && !_isClosingAnimated && IsVisible)
+        if (!_isOpening && !_isClosingAnimated && IsVisible && !_backdropWindow.IsActive)
         {
             Dismiss();
         }
@@ -312,6 +322,7 @@ public partial class PopupOverlayWindow : Window
         _animationMode = AnimationMode.Closing;
         _isClosingAnimated = true;
         PopupCard.IsHitTestVisible = false;
+        _backdropWindow.Hide();
         CancelIconLoading();
 
         _animStartOpacity = Opacity;
@@ -371,6 +382,7 @@ public partial class PopupOverlayWindow : Window
         CancelIconLoading();
         _isClosingAnimated = false;
         PopupCard.IsHitTestVisible = true;
+        _backdropWindow.Hide();
 
         if (IsVisible)
         {
