@@ -1,0 +1,620 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FolderUp.App.ViewModels"
+        x:Class="FolderUp.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="AnAspect FolderUp"
+        Icon="avares://FolderUp/Assets/app-icon.ico"
+        Width="980"
+        Height="660"
+        MinWidth="780"
+        MinHeight="540"
+        TransparencyLevelHint="Mica, AcrylicBlur, None"
+        Background="Transparent"
+        ExtendClientAreaToDecorationsHint="False"
+        ExtendClientAreaTitleBarHeightHint="40"
+        WindowStartupLocation="CenterScreen">
+    <Window.Styles>
+        <Style Selector="Button.nav-btn">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,9" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+        </Style>
+        <Style Selector="Button.nav-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppNavHoverBrush}" />
+        </Style>
+        <Style Selector="Button.nav-btn.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppNavActiveBrush}" />
+        </Style>
+        <Style Selector="Button.nav-btn.active">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style Selector="Button.primary-btn">
+            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.primary-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppAccentHoverBrush}" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Button.soft-btn">
+            <Setter Property="Background" Value="{DynamicResource AppCardSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="12,6" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.soft-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppCardHoverBrush}" />
+        </Style>
+
+        <Style Selector="Border.card">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AppCardBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AppCardSurfaceBrush}" />
+            <Setter Property="Padding" Value="16,14" />
+        </Style>
+
+        <Style Selector="Border.nav-indicator">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="{DynamicResource AppAccentBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="Button.nav-btn.active Border.nav-indicator">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="38,*" ColumnDefinitions="240,*">
+        <!-- Seamless Extended Titlebar Drag Strip -->
+        <Border Grid.Row="0"
+                Grid.Column="0"
+                Grid.ColumnSpan="2"
+                Background="Transparent"
+                PointerPressed="OnTitleBarPointerPressed">
+            <StackPanel Orientation="Horizontal"
+                        Spacing="8"
+                        Margin="16,0,0,0"
+                        VerticalAlignment="Center">
+                <Image Source="avares://FolderUp/Assets/app-icon.png"
+                       Width="18"
+                       Height="18" />
+                <TextBlock Text="AnAspect FolderUp"
+                           FontSize="12"
+                           Opacity="0.82"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- Left Navigation Rail (directly over Windows 11 Mica) -->
+        <DockPanel Grid.Row="1"
+                   Grid.Column="0"
+                   LastChildFill="True"
+                   Margin="12,6,12,14">
+            <!-- Branding Header -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="11" Margin="8,6,4,22">
+                <Image Source="avares://FolderUp/Assets/app-icon.png"
+                       Width="38"
+                       Height="38" />
+                <StackPanel VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="FolderUp" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="by AnAspect"
+                               FontSize="11"
+                               Foreground="{DynamicResource AppMutedTextBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Bottom Tray Status Card -->
+            <Border DockPanel.Dock="Bottom"
+                    CornerRadius="9"
+                    Padding="12,9"
+                    Background="{DynamicResource AppStatusCardBrush}"
+                    BorderBrush="{DynamicResource AppCardBorderBrush}"
+                    BorderThickness="1">
+                <StackPanel Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="7" Height="7" Fill="#22C55E" VerticalAlignment="Center" />
+                        <TextBlock Text="System Tray Active" FontSize="11.5" FontWeight="SemiBold" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding StatusText}"
+                               FontSize="11"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               TextWrapping="Wrap"
+                               MaxLines="2"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Border>
+
+            <!-- Navigation Buttons -->
+            <StackPanel Spacing="3">
+                <Button Classes="nav-btn"
+                        Classes.active="{Binding IsFoldersTab}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="0">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                        <Border Grid.Column="0" Classes="nav-indicator" />
+                        <PathIcon Grid.Column="1" Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center"
+                                  Data="M2,6 A2,2 0 0,1 4,4 L9.2,4 C9.8,4 10.3,4.25 10.7,4.7 L12,6.2 L20,6.2 A2,2 0 0,1 22,8.2 L22,18 A2,2 0 0,1 20,20 L4,20 A2,2 0 0,1 2,18 Z" />
+                        <TextBlock Grid.Column="2" Text="Managed Folders" VerticalAlignment="Center" FontSize="13" />
+                        <Border Grid.Column="3"
+                                CornerRadius="999"
+                                Padding="7,1"
+                                Background="{DynamicResource AppCardSurfaceBrush}"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ManagedFolderCount}" FontSize="11" />
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Button Classes="nav-btn"
+                        Classes.active="{Binding IsOrphanedTab}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="1">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                        <Border Grid.Column="0" Classes="nav-indicator" />
+                        <PathIcon Grid.Column="1" Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center"
+                                  Data="M12,3 L22,20 H2 L12,3 Z M11,10 V14 H13 V10 H11 Z M11,16 V18 H13 V16 H11 Z" />
+                        <TextBlock Grid.Column="2" Text="Orphaned" VerticalAlignment="Center" FontSize="13" />
+                        <Border Grid.Column="3"
+                                CornerRadius="999"
+                                Padding="7,1"
+                                Background="#D97706"
+                                IsVisible="{Binding HasOrphanedFolders}"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding OrphanedFolderCount}" FontSize="11" Foreground="White" FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Button Classes="nav-btn"
+                        Classes.active="{Binding IsSettingsTab}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="2">
+                    <Grid ColumnDefinitions="Auto,Auto,*">
+                        <Border Grid.Column="0" Classes="nav-indicator" />
+                        <PathIcon Grid.Column="1" Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center"
+                                  Data="M12,8 A4,4 0 1,0 12,16 A4,4 0 1,0 12,8 Z M19.4,13 A7.4,7.4 0 0,0 19.4,11 L21.5,9.4 L19.5,6 L17,7 A7.2,7.2 0 0,0 15.2,6 L14.8,3.3 H10.8 L10.4,6 A7.2,7.2 0 0,0 8.6,7 L6.1,6 L4.1,9.4 L6.2,11 A7.4,7.4 0 0,0 6.2,13 L4.1,14.6 L6.1,18 L8.6,17 A7.2,7.2 0 0,0 10.4,18 L10.8,20.7 H14.8 L15.2,18 A7.2,7.2 0 0,0 17,17 L19.5,18 L21.5,14.6 L19.4,13 Z" />
+                        <TextBlock Grid.Column="2" Text="Settings" VerticalAlignment="Center" FontSize="13" />
+                    </Grid>
+                </Button>
+
+                <Button Classes="nav-btn"
+                        Classes.active="{Binding IsActivityTab}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="3">
+                    <Grid ColumnDefinitions="Auto,Auto,*">
+                        <Border Grid.Column="0" Classes="nav-indicator" />
+                        <PathIcon Grid.Column="1" Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center"
+                                  Data="M4,5 H20 V7 H4 Z M4,11 H14 V13 H4 Z M4,17 H18 V19 H4 Z" />
+                        <TextBlock Grid.Column="2" Text="Activity Log" VerticalAlignment="Center" FontSize="13" />
+                    </Grid>
+                </Button>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Elevated Windows 11 Content Surface -->
+        <Border Grid.Row="1"
+                Grid.Column="1"
+                CornerRadius="12,0,0,0"
+                Background="{DynamicResource AppContentSurfaceBrush}"
+                BorderBrush="{DynamicResource AppCardBorderBrush}"
+                BorderThickness="1,1,0,0"
+                Padding="26,22">
+            <Grid RowDefinitions="Auto,*" RowSpacing="14">
+                <!-- Global Orphan Warning Banner -->
+                <Border Grid.Row="0"
+                        IsVisible="{Binding HasOrphanedFolders}"
+                        CornerRadius="10"
+                        Padding="14,10"
+                        Background="#28D97706"
+                        BorderBrush="#99D97706"
+                        BorderThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock FontWeight="SemiBold"
+                                       Text="{Binding OrphanedFolderCount, StringFormat='{}{0} orphaned folder(s) need attention'}" />
+                            <TextBlock FontSize="12"
+                                       Opacity="0.85"
+                                       TextWrapping="Wrap"
+                                       Text="A desktop shortcut was deleted or moved. Your original hidden folder is completely safe." />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="Review Orphaned"
+                                Classes="soft-btn"
+                                Command="{Binding OpenOrphanedTabCommand}"
+                                VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- TAB 0: Managed Folders -->
+                <ScrollViewer Grid.Row="1" IsVisible="{Binding IsFoldersTab}">
+                    <StackPanel Spacing="18">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                            <StackPanel Grid.Column="0" Spacing="3">
+                                <TextBlock Text="Managed Folders" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock Text="Convert desktop folders (or any folder on disk) into adaptive popup shortcuts."
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Classes="soft-btn"
+                                    Content="{Binding ScanButtonText}"
+                                    IsEnabled="{Binding !IsScanning}"
+                                    Command="{Binding ScanDesktopCommand}"
+                                    VerticalAlignment="Center" />
+                            <Button Grid.Column="2"
+                                    Classes="primary-btn"
+                                    Content="Convert Folder..."
+                                    Click="OnConvertAnyFolderClick"
+                                    VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- Quick Convert from Desktop -->
+                        <Border Classes="card">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="Unconverted Desktop Folders" FontSize="13.5" FontWeight="SemiBold" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding LastScanSummary}"
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+
+                                <TextBlock Text="No visible unconverted folders found on your Desktop. Use 'Convert Folder...' to link any folder on disk."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           TextWrapping="Wrap"
+                                           IsVisible="{Binding !HasDesktopCandidates}" />
+
+                                <ItemsControl ItemsSource="{Binding DesktopCandidates}"
+                                              IsVisible="{Binding HasDesktopCandidates}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DesktopCandidateViewModel">
+                                            <Border CornerRadius="8"
+                                                    BorderThickness="1"
+                                                    BorderBrush="{DynamicResource AppCardBorderBrush}"
+                                                    Background="{DynamicResource AppStatusCardBrush}"
+                                                    Padding="12,7"
+                                                    Margin="0,0,8,8">
+                                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="Medium" />
+                                                    <Button Content="Convert"
+                                                            Classes="primary-btn"
+                                                            Padding="10,4"
+                                                            FontSize="12"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ConvertCandidateCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Active Folders -->
+                        <StackPanel Spacing="9">
+                            <TextBlock Text="Active Dynamic Folders" FontSize="13.5" FontWeight="SemiBold" />
+                            <Border Classes="card" IsVisible="{Binding !HasActiveFolders}">
+                                <TextBlock Text="No dynamic folders yet. Convert a folder above to hide it and create an adaptive desktop shortcut."
+                                           FontSize="12.5"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           HorizontalAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,12" />
+                            </Border>
+
+                            <ItemsControl ItemsSource="{Binding ActiveFolders}" IsVisible="{Binding HasActiveFolders}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ManagedFolderItemViewModel">
+                                        <Border Classes="card" Margin="0,0,0,8">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <StackPanel Grid.Column="0" Spacing="2" IsVisible="{Binding !IsRenaming}">
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="15" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding OriginalFolderPath}"
+                                                               FontSize="11.5"
+                                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding LastUpdatedLabel}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                                               Opacity="0.8" />
+                                                </StackPanel>
+
+                                                <!-- Inline Rename -->
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsRenaming}">
+                                                    <TextBox Text="{Binding EditableName}" Width="220" VerticalAlignment="Center" />
+                                                    <Button Content="Save"
+                                                            Classes="primary-btn"
+                                                            Padding="12,5"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CommitRenameCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Cancel"
+                                                            Classes="soft-btn"
+                                                            Padding="10,5"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CancelRenameCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <Button Content="Preview"
+                                                            Classes="soft-btn"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PreviewFolderCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Refresh Icon"
+                                                            Classes="soft-btn"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RefreshIconCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Rename"
+                                                            Classes="soft-btn"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).BeginRenameCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                    <Button Content="Restore"
+                                                            Classes="soft-btn"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestoreFolderCommand}"
+                                                            CommandParameter="{Binding}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- TAB 1: Orphaned Folders -->
+                <ScrollViewer Grid.Row="1" IsVisible="{Binding IsOrphanedTab}">
+                    <StackPanel Spacing="16">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Orphaned Folders" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="When a managed shortcut is removed from the Desktop, FolderUp keeps the original hidden folder safe so no data is lost."
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Border Classes="card" IsVisible="{Binding !HasOrphanedFolders}">
+                            <TextBlock Text="All good — there are no orphaned folders."
+                                       FontSize="13"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,16" />
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding OrphanedFolders}" IsVisible="{Binding HasOrphanedFolders}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ManagedFolderItemViewModel">
+                                    <Border Classes="card" Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="15" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding OriginalFolderPath}"
+                                                           FontSize="11.5"
+                                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding ShortcutPath, StringFormat='Missing shortcut: {0}'}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                                           Opacity="0.8"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1"
+                                                    Content="Recreate Shortcut"
+                                                    Classes="primary-btn"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RecreateShortcutCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Grid.Column="2"
+                                                    Content="Unhide Folder"
+                                                    Classes="soft-btn"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestoreFolderCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- TAB 2: Settings -->
+                <ScrollViewer Grid.Row="1" IsVisible="{Binding IsSettingsTab}">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="3" Margin="0,0,0,2">
+                            <TextBlock Text="Settings" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="Customize appearance, popup behavior, startup registration, and safety tools."
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}" />
+                        </StackPanel>
+
+                        <Border Classes="card">
+                            <StackPanel Spacing="16">
+                                <TextBlock Text="Appearance &amp; Popup" FontSize="14" FontWeight="SemiBold" />
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Theme" FontWeight="Medium" />
+                                        <TextBlock Text="Applied consistently to the Main App and Popup."
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1"
+                                              Width="148"
+                                              ItemsSource="{Binding AvailableThemeModes}"
+                                              SelectedItem="{Binding SelectedThemeMode}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Popup Icon Size" FontWeight="Medium" />
+                                        <TextBlock Text="Controls tile and icon size inside folder popups."
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1"
+                                              Width="148"
+                                              ItemsSource="{Binding AvailableIconSizes}"
+                                              SelectedItem="{Binding SelectedIconSize}" />
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Max Visible Items" FontWeight="Medium" />
+                                        <TextBlock Text="Additional items show a 'Show more · Open in Explorer' button."
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}" />
+                                    </StackPanel>
+                                    <NumericUpDown Grid.Column="1"
+                                                   Width="148"
+                                                   Minimum="4"
+                                                   Maximum="36"
+                                                   Increment="1"
+                                                   Value="{Binding MaxVisibleItems}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Start with Windows" FontWeight="Medium" />
+                                    <TextBlock Text="Launches silently in the System Tray via HKCU Run key (no Admin required)."
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}" />
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1"
+                                              IsChecked="{Binding StartWithWindows}"
+                                              OnContent="On"
+                                              OffContent="Off" />
+                            </Grid>
+                        </Border>
+
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Plugins" FontWeight="Medium" />
+                                    <TextBlock Text="{Binding LoadedPluginCount, StringFormat='{}{0} extension(s) loaded'}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource AppMutedTextBrush}" />
+                                    <TextBlock Text="{Binding PluginsDirectory}"
+                                               FontFamily="Consolas"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               Opacity="0.8"
+                                               TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Classes="soft-btn"
+                                        Content="Open Plugins Folder"
+                                        Click="OnOpenPluginsFolderClick"
+                                        VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Desktop Icon Cache" FontWeight="Medium" />
+                                    <TextBlock Text="Soft-resets the Windows shell icon cache and refreshes all FolderUp icons without restarting Explorer."
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Classes="soft-btn"
+                                        Content="{Binding ResetIconCacheButtonText}"
+                                        IsEnabled="{Binding !IsResettingIconCache}"
+                                        Command="{Binding ResetIconCacheCommand}"
+                                        VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Safety — Restore All Folders" FontWeight="Medium" />
+                                    <TextBlock Text="Unhides every managed folder and removes generated desktop shortcuts and cached icons."
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Classes="soft-btn"
+                                        Content="Restore / Unhide All"
+                                        Command="{Binding RestoreAllCommand}"
+                                        VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="AnAspect FolderUp — Dynamic Desktop Folders by AnAspect"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,6,0,4" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- TAB 3: Activity Log -->
+                <DockPanel Grid.Row="1" LastChildFill="True" IsVisible="{Binding IsActivityTab}">
+                    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,12">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="Activity Log" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding PipeName, StringFormat='IPC Pipe: {0}'}"
+                                       FontFamily="Consolas"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Classes="soft-btn"
+                                Content="Preview Desktop"
+                                Click="OnPreviewDesktopClick"
+                                VerticalAlignment="Center" />
+                        <Button Grid.Column="2"
+                                Classes="soft-btn"
+                                Content="Clear"
+                                Command="{Binding ClearLogCommand}"
+                                VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border CornerRadius="10"
+                            BorderThickness="1"
+                            BorderBrush="{DynamicResource AppCardBorderBrush}"
+                            Background="{DynamicResource AppCardSurfaceBrush}">
+                        <ListBox ItemsSource="{Binding IpcLogEntries}"
+                                 Background="Transparent"
+                                 FontFamily="Consolas"
+                                 FontSize="12"
+                                 Padding="6" />
+                    </Border>
+                </DockPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

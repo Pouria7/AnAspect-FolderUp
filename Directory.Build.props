@@ -3,5 +3,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <Company>AnAspect</Company>
+    <Authors>AnAspect</Authors>
+    <Product>AnAspect FolderUp</Product>
+    <Description>Dynamic Desktop Folder Popups for Windows by AnAspect</Description>
+    <Copyright>Copyright © AnAspect</Copyright>
   </PropertyGroup>
 </Project>

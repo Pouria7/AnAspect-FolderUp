@@ -1,0 +1,52 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="FolderUp.App.App"
+             RequestedThemeVariant="Default">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="AppContentSurfaceBrush" Color="#B81E1F27" />
+                    <SolidColorBrush x:Key="AppCardSurfaceBrush" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="AppCardHoverBrush" Color="#1EFFFFFF" />
+                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#1EFFFFFF" />
+                    <SolidColorBrush x:Key="AppNavHoverBrush" Color="#12FFFFFF" />
+                    <SolidColorBrush x:Key="AppNavActiveBrush" Color="#268B5CF6" />
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#9B72FF" />
+                    <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#A986FF" />
+                    <SolidColorBrush x:Key="AppMutedTextBrush" Color="#A6AEC0" />
+                    <SolidColorBrush x:Key="AppStatusCardBrush" Color="#10FFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="AppContentSurfaceBrush" Color="#ECFFFFFF" />
+                    <SolidColorBrush x:Key="AppCardSurfaceBrush" Color="#D8FFFFFF" />
+                    <SolidColorBrush x:Key="AppCardHoverBrush" Color="#F2FFFFFF" />
+                    <SolidColorBrush x:Key="AppCardBorderBrush" Color="#1A181E2E" />
+                    <SolidColorBrush x:Key="AppNavHoverBrush" Color="#0E000000" />
+                    <SolidColorBrush x:Key="AppNavActiveBrush" Color="#1C7C3AED" />
+                    <SolidColorBrush x:Key="AppAccentBrush" Color="#7C3AED" />
+                    <SolidColorBrush x:Key="AppAccentHoverBrush" Color="#6D28D9" />
+                    <SolidColorBrush x:Key="AppMutedTextBrush" Color="#5B6475" />
+                    <SolidColorBrush x:Key="AppStatusCardBrush" Color="#B0FFFFFF" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Dark"
+                                       Accent="#8B5CF6"
+                                       RegionColor="#202128"
+                                       AltHigh="#262730"
+                                       BaseHigh="#F5F7FA" />
+                <ColorPaletteResources x:Key="Light"
+                                       Accent="#7C3AED"
+                                       RegionColor="#F3F4F8"
+                                       AltHigh="#FFFFFF"
+                                       BaseHigh="#181B22" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
+    </Application.Styles>
+</Application>
