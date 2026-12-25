@@ -6,7 +6,7 @@
         Title="AnAspect FolderUp Popup"
         WindowDecorations="None"
         ExtendClientAreaToDecorationsHint="True"
-        TransparencyLevelHint="Transparent"
+        TransparencyLevelHint="AcrylicBlur"
         Background="Transparent"
         Topmost="True"
         ShowInTaskbar="False"

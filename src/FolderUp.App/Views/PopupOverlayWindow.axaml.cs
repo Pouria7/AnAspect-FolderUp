@@ -167,7 +167,7 @@ public partial class PopupOverlayWindow : Window
             metrics.EstimateCardHeight(snapshot.VisibleItems.Count, ItemsScrollViewer.MaxHeight));
         UpdateTargetPosition(metrics.CardWidth, estimatedHeight);
 
-        SetBackdropMode(acrylicEnabled: false);
+        SetBackdropMode(acrylicEnabled: true);
         ApplyWindowFrame(opacity: 0.0, scale: MinScale, pixelY: _targetPixelY);
 
         // Show invisible click-catcher backdrop FIRST and underneath the popup window.
@@ -178,6 +178,7 @@ public partial class PopupOverlayWindow : Window
             Show(_backdropWindow);
         }
 
+        ApplyNativeRoundedCorners();
         Activate();
         PopupCard.Focus();
 
@@ -770,7 +771,7 @@ public partial class PopupOverlayWindow : Window
     {
         _animationMode = AnimationMode.Opening;
         _isClosingAnimated = false;
-        SetBackdropMode(acrylicEnabled: false);
+        SetBackdropMode(acrylicEnabled: true);
         _animStartOpacity = 0.0;
         _animStartScale = MinScale;
         ApplyWindowFrame(_animStartOpacity, _animStartScale, _targetPixelY);
@@ -816,7 +817,6 @@ public partial class PopupOverlayWindow : Window
             {
                 ApplyWindowFrame(1.0, 1.0, _targetPixelY);
                 StopAnimation();
-                SetBackdropMode(acrylicEnabled: true);
             }
         }
         else if (_animationMode == AnimationMode.Closing)
