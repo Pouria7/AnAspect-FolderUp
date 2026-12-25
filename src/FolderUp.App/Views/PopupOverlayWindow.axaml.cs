@@ -27,8 +27,10 @@ namespace FolderUp.App.Views;
 /// </summary>
 public partial class PopupOverlayWindow : Window
 {
-    private const double OpenDurationMs = 200.0;
-    private const double CloseDurationMs = 110.0;
+    private const double OpenDurationMs = 300.0;
+    private const double CloseDurationMs = 220.0;
+    private const double MinScale = 0.10;
+    private const double FullOpacityScale = 0.50;
     private const double DragThresholdPx = 8.0;
     private const double DragOutExitMarginPx = 12.0;
 
@@ -79,7 +81,7 @@ public partial class PopupOverlayWindow : Window
     {
         InitializeComponent();
         DataContext = _viewModel;
-        ContentHost.RenderTransform = _contentScale;
+        PopupCard.RenderTransform = _contentScale;
 
         _animationTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -160,8 +162,8 @@ public partial class PopupOverlayWindow : Window
             metrics.EstimateCardHeight(snapshot.VisibleItems.Count, ItemsScrollViewer.MaxHeight));
         UpdateTargetPosition(metrics.CardWidth, estimatedHeight);
 
-        int startOffsetPx = (int)Math.Round(14.0 * _activeScaling);
-        ApplyWindowFrame(opacity: 0.0, scale: 0.95, pixelY: _targetPixelY + startOffsetPx);
+        int startOffsetPx = (int)Math.Round(16.0 * _activeScaling);
+        ApplyWindowFrame(opacity: 0.0, scale: MinScale, pixelY: _targetPixelY + startOffsetPx);
 
         // Show invisible click-catcher backdrop FIRST and underneath the popup window.
         ShowBackdrop();
@@ -735,8 +737,8 @@ public partial class PopupOverlayWindow : Window
         _animationMode = AnimationMode.Opening;
         _isClosingAnimated = false;
         _animStartOpacity = 0.0;
-        _animStartScale = 0.95;
-        _animStartPixelY = _targetPixelY + (int)Math.Round(14.0 * _activeScaling);
+        _animStartScale = MinScale;
+        _animStartPixelY = _targetPixelY + (int)Math.Round(16.0 * _activeScaling);
         ApplyWindowFrame(_animStartOpacity, _animStartScale, _animStartPixelY);
         _animationStopwatch.Restart();
         _animationTimer.Start();
@@ -766,8 +768,8 @@ public partial class PopupOverlayWindow : Window
             double t = Math.Clamp(elapsed / OpenDurationMs, 0.0, 1.0);
             double eased = EaseOutCubic(t);
 
-            double opacity = Lerp(0.0, 1.0, eased);
-            double scale = Lerp(0.95, 1.0, EaseOutBackSoft(t));
+            double scale = Lerp(MinScale, 1.0, eased);
+            double opacity = ComputeOpacityForScale(scale);
             int pixelY = (int)Math.Round(Lerp(_animStartPixelY, _targetPixelY, eased));
 
             ApplyWindowFrame(opacity, scale, pixelY);
@@ -783,9 +785,9 @@ public partial class PopupOverlayWindow : Window
             double t = Math.Clamp(elapsed / CloseDurationMs, 0.0, 1.0);
             double eased = EaseInCubic(t);
 
-            int dropTargetY = _animStartPixelY + (int)Math.Round(8.0 * _activeScaling);
-            double opacity = Lerp(_animStartOpacity, 0.0, eased);
-            double scale = Lerp(_animStartScale, 0.96, eased);
+            int dropTargetY = _animStartPixelY + (int)Math.Round(12.0 * _activeScaling);
+            double scale = Lerp(_animStartScale, MinScale, eased);
+            double opacity = Math.Min(_animStartOpacity, ComputeOpacityForScale(scale));
             int pixelY = (int)Math.Round(Lerp(_animStartPixelY, dropTargetY, eased));
 
             ApplyWindowFrame(opacity, scale, pixelY);
@@ -800,6 +802,9 @@ public partial class PopupOverlayWindow : Window
             StopAnimation();
         }
     }
+
+    private static double ComputeOpacityForScale(double scale) =>
+        Math.Clamp((scale - MinScale) / (FullOpacityScale - MinScale), 0.0, 1.0);
 
     private void CompleteDismiss()
     {
@@ -842,14 +847,6 @@ public partial class PopupOverlayWindow : Window
     }
 
     private static double EaseInCubic(double t) => t * t * t;
-
-    private static double EaseOutBackSoft(double t)
-    {
-        const double c1 = 0.75;
-        const double c3 = c1 + 1.0;
-        double u = t - 1.0;
-        return 1.0 + (c3 * u * u * u) + (c1 * u * u);
-    }
 
     private void StartIconLoading(IShellIconExtractor iconExtractor, int pixelSize)
     {
