@@ -53,4 +53,25 @@ internal static class Shell32
         IntPtr pbc,
         in Guid riid,
         [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory ppv);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    internal static extern int SetCurrentProcessExplicitAppUserModelID(
+        [MarshalAs(UnmanagedType.LPWStr)] string appId);
+
+    [DllImport("shell32.dll", PreserveSig = true)]
+    internal static extern int SHGetPropertyStoreForWindow(
+        IntPtr hwnd,
+        in Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ppv);
+
+    [DllImport("shell32.dll", PreserveSig = true)]
+    internal static extern int SHGetKnownFolderItem(
+        in Guid rfid,
+        uint dwFlags,
+        IntPtr hToken,
+        in Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItem ppv);
+
+    [DllImport("ole32.dll", PreserveSig = true)]
+    internal static extern int PropVariantClear(ref PROPVARIANT pvar);
 }

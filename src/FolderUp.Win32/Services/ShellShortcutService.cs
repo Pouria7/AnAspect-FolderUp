@@ -46,6 +46,13 @@ public sealed class ShellShortcutService : IShellShortcutService
                 link.SetIconLocation(descriptor.IconPath, descriptor.IconIndex);
             }
 
+            if (!string.IsNullOrWhiteSpace(descriptor.AppUserModelId) && comObject is IPropertyStore propertyStore)
+            {
+                using var value = PROPVARIANT.FromString(descriptor.AppUserModelId);
+                propertyStore.SetValue(PropertyKeys.AppUserModelId, value);
+                propertyStore.Commit();
+            }
+
             var persistFile = (IPersistFile)comObject;
             persistFile.Save(descriptor.ShortcutPath, fRemember: true);
         }

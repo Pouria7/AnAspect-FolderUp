@@ -7,7 +7,8 @@ public sealed record CliParseResult(
     IpcCommandType? Command,
     string? FolderId,
     IReadOnlyList<string> DroppedPaths,
-    bool StartMinimized);
+    bool StartMinimized,
+    string? PinHelperGroupId = null);
 
 /// <summary>
 /// Parses command-line arguments invoked directly or via managed desktop <c>.lnk</c> shortcuts.
@@ -24,6 +25,7 @@ public static class CliArgumentsParser
         bool startMinimized = false;
         IpcCommandType? command = null;
         string? folderId = null;
+        string? pinHelperGroupId = null;
         List<string> droppedPaths = [];
 
         for (int i = 0; i < args.Length; i++)
@@ -34,6 +36,13 @@ public static class CliArgumentsParser
                 string.Equals(arg, "--tray", StringComparison.OrdinalIgnoreCase))
             {
                 startMinimized = true;
+            }
+            else if (string.Equals(arg, "--pin-helper", StringComparison.OrdinalIgnoreCase))
+            {
+                if (i + 1 < args.Length)
+                {
+                    pinHelperGroupId = args[++i];
+                }
             }
             else if (string.Equals(arg, "--settings", StringComparison.OrdinalIgnoreCase))
             {
@@ -65,6 +74,6 @@ public static class CliArgumentsParser
             }
         }
 
-        return new CliParseResult(command, folderId, droppedPaths, startMinimized);
+        return new CliParseResult(command, folderId, droppedPaths, startMinimized, pinHelperGroupId);
     }
 }

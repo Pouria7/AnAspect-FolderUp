@@ -15,6 +15,9 @@ public static class AppPaths
     public static string IconsDirectory => Path.Combine(BaseDirectory, "icons");
     public static string PluginsDirectory => Path.Combine(BaseDirectory, "plugins");
     public static string LogsDirectory => Path.Combine(BaseDirectory, "logs");
+    public static string TaskbarGroupsDirectory => Path.Combine(BaseDirectory, "taskbar");
+    public static string TaskbarShortcutsDirectory => Path.Combine(BaseDirectory, "taskbar-shortcuts");
+    public static string TaskbarGroupsConfigPath => Path.Combine(BaseDirectory, "taskbar-groups.json");
 
     public static void EnsureDirectoriesExist()
     {
@@ -22,5 +25,7 @@ public static class AppPaths
         Directory.CreateDirectory(IconsDirectory);
         Directory.CreateDirectory(PluginsDirectory);
         Directory.CreateDirectory(LogsDirectory);
+        Directory.CreateDirectory(TaskbarGroupsDirectory);
+        Directory.CreateDirectory(TaskbarShortcutsDirectory);
     }
 }

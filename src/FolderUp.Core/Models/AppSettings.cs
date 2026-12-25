@@ -25,4 +25,5 @@ public sealed class AppSettings
     public bool StartWithWindows { get; set; }
     public string IconLayoutRendererId { get; set; } = "default-adaptive";
     public string ThemeProviderId { get; set; } = "default-fluent";
+    public List<string> DisabledPluginIds { get; set; } = [];
 }
