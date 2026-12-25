@@ -327,6 +327,7 @@ public partial class PopupOverlayWindow : Window
 
     private void ShowBackdrop()
     {
+        _backdropWindow.IsHitTestVisible = true;
         _backdropWindow.ShowCoveringScreen(
             new PixelPoint(_lastScreenBounds.X, _lastScreenBounds.Y),
             _lastScreenBounds.Width / _activeScaling,
@@ -779,7 +780,10 @@ public partial class PopupOverlayWindow : Window
         _animationMode = AnimationMode.Closing;
         _isClosingAnimated = true;
         PopupCard.IsHitTestVisible = false;
-        _backdropWindow.Hide();
+        // Keep _backdropWindow visible until CompleteDismiss()!
+        // Because _backdropWindow is the Win32 owner of PopupOverlayWindow, hiding it early
+        // would instantly hide PopupOverlayWindow before the close animation can render.
+        _backdropWindow.IsHitTestVisible = false;
         CancelIconLoading();
 
         // Switch off DWM Acrylic before shrinking so the full-size blur box doesn't linger.
@@ -843,13 +847,14 @@ public partial class PopupOverlayWindow : Window
         ResetDragState();
         _isClosingAnimated = false;
         PopupCard.IsHitTestVisible = true;
-        _backdropWindow.Hide();
 
         if (IsVisible)
         {
             Hide();
         }
 
+        _backdropWindow.IsHitTestVisible = true;
+        _backdropWindow.Hide();
         _viewModel.ClearAndDisposeItems();
     }
 
