@@ -1,0 +1,16 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/FolderUp.Abstractions/FolderUp.Abstractions.csproj" />
+    <Project Path="src/FolderUp.App/FolderUp.App.csproj" />
+    <Project Path="src/FolderUp.Core/FolderUp.Core.csproj" />
+    <Project Path="src/FolderUp.Win32/FolderUp.Win32.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FolderUp.Tests/FolderUp.Tests.csproj" />
+  </Folder>
+</Solution>

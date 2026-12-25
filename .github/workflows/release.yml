@@ -38,13 +38,13 @@ jobs:
           dotnet-version: "9.0.x"
 
       - name: Restore dependencies
-        run: dotnet restore FolderUp.sln
+        run: dotnet restore FolderUp.slnx
 
       - name: Build solution (Release)
-        run: dotnet build FolderUp.sln --configuration Release --no-restore
+        run: dotnet build FolderUp.slnx --configuration Release --no-restore
 
       - name: Run tests
-        run: dotnet test FolderUp.sln --configuration Release --no-build --verbosity normal
+        run: dotnet test FolderUp.slnx --configuration Release --no-build --verbosity normal
 
   publish:
     name: Publish (${{ matrix.rid }})

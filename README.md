@@ -83,7 +83,7 @@ Pre-built **Self-Contained ReadyToRun** packages (no .NET installation required)
 ## Solution Architecture
 
 ```text
-FolderUp.sln
+FolderUp.slnx
 ├── src/
 │   ├── FolderUp.Abstractions   # Plugin contracts (icons, popup actions, themes)
 │   ├── FolderUp.Core           # Models, atomic ConfigStore, IPC, SkiaSharp icons, watchers
@@ -98,8 +98,8 @@ FolderUp.sln
 ```bash
 git clone https://github.com/Pouria7/AnAspect-FolderUp.git
 cd AnAspect-FolderUp
-dotnet build FolderUp.sln --configuration Release
-dotnet test FolderUp.sln --configuration Release --no-build
+dotnet build FolderUp.slnx --configuration Release
+dotnet test FolderUp.slnx --configuration Release --no-build
 ```
 
 Requires the **.NET 9 SDK** on Windows.
