@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>FolderUp.Plugins.Taskbar</RootNamespace>
+    <AssemblyName>FolderUp.Plugins.Taskbar</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FolderUp.Abstractions\FolderUp.Abstractions.csproj" />
+    <ProjectReference Include="..\FolderUp.Core\FolderUp.Core.csproj" />
+  </ItemGroup>
+
+</Project>

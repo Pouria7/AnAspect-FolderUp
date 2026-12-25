@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\FolderUp.Abstractions\FolderUp.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\FolderUp.Core\FolderUp.Core.csproj" />
+    <ProjectReference Include="..\..\src\FolderUp.Plugins.Taskbar\FolderUp.Plugins.Taskbar.csproj" />
     <ProjectReference Include="..\..\src\FolderUp.Win32\FolderUp.Win32.csproj" />
   </ItemGroup>
 
