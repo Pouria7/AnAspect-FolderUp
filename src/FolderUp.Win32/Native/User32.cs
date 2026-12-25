@@ -16,6 +16,30 @@ internal static partial class User32
     internal static partial bool GetCursorPos(out POINT lpPoint);
 
     internal const uint DI_NORMAL = 0x0003;
+    internal const int WCA_ACCENT_POLICY = 19;
+    internal const int ACCENT_DISABLED = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ACCENT_POLICY
+    {
+        public int AccentState;
+        public int AccentFlags;
+        public uint GradientColor;
+        public int AnimationId;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct WINDOWCOMPOSITIONATTRIBDATA
+    {
+        public int Attribute;
+        public IntPtr Data;
+        public int SizeOfData;
+    }
+
+    [DllImport("user32.dll")]
+    internal static extern int SetWindowCompositionAttribute(
+        IntPtr hwnd,
+        ref WINDOWCOMPOSITIONATTRIBDATA data);
 
     [LibraryImport("user32.dll")]
     internal static partial IntPtr GetDC(IntPtr hWnd);

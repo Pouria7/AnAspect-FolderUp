@@ -336,6 +336,8 @@ public partial class PopupOverlayWindow : Window
 
     private void SetBackdropMode(bool acrylicEnabled)
     {
+        IntPtr hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+
         if (acrylicEnabled)
         {
             PopupCard.CornerRadius = new CornerRadius(0);
@@ -345,6 +347,7 @@ public partial class PopupOverlayWindow : Window
         else
         {
             TransparencyLevelHint = TransparentHint;
+            WindowBackdropHelper.DisableAcrylicBackdrop(hwnd);
             PopupCard.CornerRadius = new CornerRadius(12);
         }
     }
