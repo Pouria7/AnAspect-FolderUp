@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 
 namespace DesktopFolders.App.Views;
@@ -31,6 +32,17 @@ public sealed class PopupBackdropWindow : Window
         {
             Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0))
         };
+
+        AddHandler(KeyDownEvent, OnBackdropKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    private void OnBackdropKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            DismissRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     public event EventHandler? DismissRequested;

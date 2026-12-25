@@ -1,9 +1,34 @@
+using DesktopFolders.Core.Models;
 using DesktopFolders.Core.Popup;
 
 namespace DesktopFolders.Tests;
 
 public sealed class PopupPositionCalculatorTests
 {
+    [Theory]
+    [InlineData(PopupIconSize.Small)]
+    [InlineData(PopupIconSize.Medium)]
+    [InlineData(PopupIconSize.Large)]
+    public void PopupSizeMetrics_CardWidthFitsFullColumnRowWithoutUnexpectedWrap(PopupIconSize size)
+    {
+        PopupSizeMetrics metrics = PopupSizeMetrics.FromSize(size);
+        double requiredInnerWidth = metrics.Columns * (metrics.TileWidth + 8.0);
+        double availableInnerWidth = metrics.CardWidth - 28.0; // 14px left + 14px right padding
+
+        Assert.True(availableInnerWidth >= requiredInnerWidth);
+    }
+
+    [Fact]
+    public void PopupSizeMetrics_ComputeMaxScrollHeight_ClampsForSmallScreens()
+    {
+        double smallScreenScroll = PopupSizeMetrics.ComputeMaxScrollHeight(workingAreaHeightDips: 520);
+        double largeScreenScroll = PopupSizeMetrics.ComputeMaxScrollHeight(workingAreaHeightDips: 1040);
+
+        Assert.True(smallScreenScroll < 400);
+        Assert.True(smallScreenScroll >= 120);
+        Assert.Equal(448, largeScreenScroll);
+    }
+
     [Fact]
     public void Calculate_CenterOfPrimaryMonitor_CentersOnCursor()
     {
