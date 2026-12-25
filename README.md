@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="src/FolderUp.App/Assets/app-icon.png" alt="AnAspect FolderUp Icon" width="96" height="96" />
+  <img src="docs/assets/icon.png" alt="AnAspect FolderUp Icon" width="96" height="96" />
   <h1>AnAspect FolderUp</h1>
   <p><strong>Lightweight Windows 11 dynamic desktop folder popups — clean, native-friendly, and fast.</strong></p>
 
@@ -9,6 +9,9 @@
     <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D4?logo=windows&logoColor=white" alt="Windows" />
     <img src="https://img.shields.io/badge/Arch-x64%20%7C%20arm64%20%7C%20x86-2EA44F" alt="Architectures" />
   </p>
+
+  <br />
+  <img src="docs/assets/overview.jpg" alt="How AnAspect FolderUp Works — Scattered Shortcuts to Instant Popup" width="100%" />
 </div>
 
 ---
