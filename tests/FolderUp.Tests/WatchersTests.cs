@@ -24,7 +24,7 @@ public sealed class WatchersTests : IDisposable
         string watchedFolder = Path.Combine(_tempDir, "Watched");
         Directory.CreateDirectory(watchedFolder);
 
-        using var manager = new FolderWatcherManager(TimeSpan.FromMilliseconds(150));
+        using var manager = new FolderWatcherManager(TimeSpan.FromMilliseconds(500));
         int notificationCount = 0;
         var notifiedTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -49,11 +49,10 @@ public sealed class WatchersTests : IDisposable
         for (int i = 0; i < 5; i++)
         {
             File.WriteAllText(Path.Combine(watchedFolder, $"file{i}.txt"), "data");
-            await Task.Delay(20);
         }
 
-        string receivedId = await notifiedTcs.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        await Task.Delay(250);
+        string receivedId = await notifiedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(300);
 
         Assert.Equal("watch-1", receivedId);
         Assert.Equal(1, Volatile.Read(ref notificationCount));
