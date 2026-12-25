@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="using:FolderUp.App.Behaviors"
              x:Class="FolderUp.App.App"
              RequestedThemeVariant="Default">
     <Application.Resources>
@@ -48,5 +49,10 @@
                                        BaseHigh="#181B22" />
             </FluentTheme.Palettes>
         </FluentTheme>
+
+        <Style Selector="ScrollViewer">
+            <Setter Property="IsScrollInertiaEnabled" Value="True" />
+            <Setter Property="behaviors:SmoothScroll.IsEnabled" Value="True" />
+        </Style>
     </Application.Styles>
 </Application>
