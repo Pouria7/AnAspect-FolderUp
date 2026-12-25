@@ -73,7 +73,8 @@ public sealed class ManagedFolderService
                 TargetPath: appExecutablePath,
                 Arguments: $"--open \"{folderId}\"",
                 WorkingDirectory: Path.GetDirectoryName(appExecutablePath),
-                Description: $"Dynamic Folder: {resolvedName}");
+                Description: $"Dynamic Folder: {resolvedName}",
+                AppUserModelId: $"AnAspect.FolderUp.Folder.{folderId}");
 
             _shortcutService.CreateOrUpdateShortcut(descriptor);
 
@@ -380,7 +381,8 @@ public sealed class ManagedFolderService
             TargetPath: appExecutablePath,
             Arguments: $"--open \"{folder.Id}\"",
             WorkingDirectory: Path.GetDirectoryName(appExecutablePath),
-            Description: $"Dynamic Folder: {folder.DisplayName}");
+            Description: $"Dynamic Folder: {folder.DisplayName}",
+            AppUserModelId: $"AnAspect.FolderUp.Folder.{folder.Id}");
 
         _shortcutService.CreateOrUpdateShortcut(descriptor);
 

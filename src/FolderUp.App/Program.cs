@@ -23,6 +23,10 @@ internal static class Program
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
 
+        // Assign an explicit AppUserModelID to the main FolderUp host process so Windows Taskbar
+        // never borrows a desktop folder shortcut's custom icon (e.g. Games.lnk) for the main app.
+        TaskbarPinHelper.SetProcessAppUserModelId("AnAspect.FolderUp.Main");
+
         using var mutex = new Mutex(initiallyOwned: true, IpcConstants.MutexName, out bool createdNew);
         if (!createdNew)
         {

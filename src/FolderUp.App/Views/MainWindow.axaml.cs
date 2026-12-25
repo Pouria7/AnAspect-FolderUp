@@ -7,6 +7,7 @@ using Avalonia.Platform.Storage;
 using FolderUp.App.ViewModels;
 using FolderUp.Core.Popup;
 using FolderUp.Core.Storage;
+using FolderUp.Win32.Services;
 
 namespace FolderUp.App.Views;
 
@@ -17,6 +18,23 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+
+        IntPtr hwnd = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        string? exePath = Environment.ProcessPath;
+        if (hwnd != IntPtr.Zero && !string.IsNullOrWhiteSpace(exePath))
+        {
+            TaskbarPinHelper.ApplyWindowRelaunchProperties(
+                hwnd,
+                "AnAspect.FolderUp.Main",
+                $"\"{exePath}\"",
+                "AnAspect FolderUp",
+                exePath);
+        }
     }
 
     public void AllowCloseForShutdown()
