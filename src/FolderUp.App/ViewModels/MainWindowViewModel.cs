@@ -3,13 +3,17 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FolderUp.Core.Ipc;
 using FolderUp.Core.Models;
+using FolderUp.Core.Services.Platform;
 using FolderUp.Core.Storage;
+using FolderUp.Plugins.Taskbar;
 
 namespace FolderUp.App.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
     private bool _suppressSettingsSave;
+    private IReadOnlyList<InstalledAppInfo> _allInstalledApps = [];
+    private readonly TaskbarPlugin _taskbarPlugin = new();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFoldersTab))]
@@ -17,6 +21,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsSettingsTab))]
     [NotifyPropertyChangedFor(nameof(IsActivityTab))]
     [NotifyPropertyChangedFor(nameof(IsDonateTab))]
+    [NotifyPropertyChangedFor(nameof(IsTaskbarTab))]
     private int _selectedNavIndex;
 
     [ObservableProperty]
@@ -73,12 +78,44 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool _startWithWindows;
 
+    [ObservableProperty]
+    private bool _isTaskbarPluginEnabled = true;
+
+    [ObservableProperty]
+    private int _taskbarGroupCount;
+
+    [ObservableProperty]
+    private bool _hasTaskbarGroups;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedTaskbarGroup))]
+    private TaskbarGroupItemViewModel? _selectedTaskbarGroup;
+
+    [ObservableProperty]
+    private string _newTaskbarGroupName = string.Empty;
+
+    [ObservableProperty]
+    private string _appSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private bool _isLoadingApps;
+
+    [ObservableProperty]
+    private string _installedAppsStatusText = "Loading installed apps...";
+
     public bool IsFoldersTab => SelectedNavIndex == 0;
     public bool IsOrphanedTab => SelectedNavIndex == 1;
     public bool IsSettingsTab => SelectedNavIndex == 2;
     public bool IsActivityTab => SelectedNavIndex == 3;
     public bool IsDonateTab => SelectedNavIndex == 4;
+    public bool IsTaskbarTab => SelectedNavIndex == 5;
     public bool HasOrphanedFolders => OrphanedFolderCount > 0;
+    public bool HasSelectedTaskbarGroup => SelectedTaskbarGroup is not null;
+
+    public string TaskbarPluginName => _taskbarPlugin.Name;
+    public string TaskbarPluginVersion => $"v{_taskbarPlugin.Version} · Built-in by {_taskbarPlugin.Author}";
+    public string TaskbarPluginNavTitle => _taskbarPlugin.NavTitle;
+    public string TaskbarPluginIconPath => _taskbarPlugin.IconPathData;
 
     public IReadOnlyList<DonationOptionViewModel> DonationOptions { get; } =
     [
@@ -96,6 +133,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<ManagedFolderItemViewModel> ActiveFolders { get; } = [];
     public ObservableCollection<ManagedFolderItemViewModel> OrphanedFolders { get; } = [];
     public ObservableCollection<DesktopCandidateViewModel> DesktopCandidates { get; } = [];
+    public ObservableCollection<TaskbarGroupItemViewModel> TaskbarGroups { get; } = [];
+    public ObservableCollection<InstalledAppInfo> FilteredInstalledApps { get; } = [];
     public ObservableCollection<string> IpcLogEntries { get; } = [];
 
     // Async action hooks wired by App.axaml.cs
@@ -111,6 +150,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public Func<Task>? ScanDesktopHandler { get; set; }
     public Func<Task>? ResetIconCacheHandler { get; set; }
 
+    // Taskbar Groups plugin handlers
+    public Func<string, Task>? CreateTaskbarGroupHandler { get; set; }
+    public Func<string, Task>? DeleteTaskbarGroupHandler { get; set; }
+    public Func<string, InstalledAppInfo, Task>? AddInstalledAppToGroupHandler { get; set; }
+    public Func<string, string, Task>? AddCustomPathToGroupHandler { get; set; }
+    public Func<string, string, Task>? RemoveTaskbarItemHandler { get; set; }
+    public Func<string, Task>? PinTaskbarGroupHandler { get; set; }
+    public Func<string, Task>? PreviewTaskbarGroupHandler { get; set; }
+    public Func<string, Task>? RefreshTaskbarGroupIconHandler { get; set; }
+    public Func<bool, Task<IReadOnlyList<InstalledAppInfo>>>? LoadInstalledAppsHandler { get; set; }
+
     public void LoadFromConfig(AppConfig config, bool isStartupEnabled)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -122,10 +172,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
             SelectedIconSize = config.Settings.PopupIconSize;
             MaxVisibleItems = Math.Clamp(config.Settings.MaxVisibleItems, 4, 36);
             StartWithWindows = isStartupEnabled;
+            IsTaskbarPluginEnabled = !(config.Settings.DisabledPluginIds?.Contains(
+                TaskbarPlugin.PluginId,
+                StringComparer.OrdinalIgnoreCase) ?? false);
         }
         finally
         {
             _suppressSettingsSave = false;
+        }
+
+        if (!IsTaskbarPluginEnabled && SelectedNavIndex == 5)
+        {
+            SelectedNavIndex = 0;
         }
 
         ActiveFolders.Clear();
@@ -160,13 +218,65 @@ public sealed partial class MainWindowViewModel : ObservableObject
         HasDesktopCandidates = DesktopCandidates.Count > 0;
     }
 
-    public AppSettings BuildCurrentSettings() => new()
+    public AppSettings BuildCurrentSettings()
     {
-        ThemeMode = SelectedThemeMode,
-        PopupIconSize = SelectedIconSize,
-        MaxVisibleItems = Math.Clamp(MaxVisibleItems, 4, 36),
-        StartWithWindows = StartWithWindows
-    };
+        var disabled = new List<string>();
+        if (!IsTaskbarPluginEnabled)
+        {
+            disabled.Add(TaskbarPlugin.PluginId);
+        }
+
+        return new AppSettings
+        {
+            ThemeMode = SelectedThemeMode,
+            PopupIconSize = SelectedIconSize,
+            MaxVisibleItems = Math.Clamp(MaxVisibleItems, 4, 36),
+            StartWithWindows = StartWithWindows,
+            DisabledPluginIds = disabled
+        };
+    }
+
+    public void SetTaskbarGroups(IReadOnlyList<TaskbarGroupItemViewModel> groups, string? preferredSelectedId = null)
+    {
+        string? targetId = preferredSelectedId ?? SelectedTaskbarGroup?.Id;
+
+        TaskbarGroups.Clear();
+        foreach (TaskbarGroupItemViewModel group in groups)
+        {
+            TaskbarGroups.Add(group);
+        }
+
+        TaskbarGroupCount = TaskbarGroups.Count;
+        HasTaskbarGroups = TaskbarGroups.Count > 0;
+
+        SelectedTaskbarGroup = targetId is not null
+            ? TaskbarGroups.FirstOrDefault(g => string.Equals(g.Id, targetId, StringComparison.OrdinalIgnoreCase))
+              ?? TaskbarGroups.FirstOrDefault()
+            : TaskbarGroups.FirstOrDefault();
+    }
+
+    public void ApplyInstalledAppsFilter()
+    {
+        string query = AppSearchQuery?.Trim() ?? string.Empty;
+        IEnumerable<InstalledAppInfo> matches = string.IsNullOrWhiteSpace(query)
+            ? _allInstalledApps
+            : _allInstalledApps.Where(a =>
+                a.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                a.Source.Contains(query, StringComparison.OrdinalIgnoreCase));
+
+        var limited = matches.Take(120).ToList();
+        FilteredInstalledApps.Clear();
+        foreach (InstalledAppInfo app in limited)
+        {
+            FilteredInstalledApps.Add(app);
+        }
+
+        InstalledAppsStatusText = _allInstalledApps.Count == 0
+            ? "No installed apps found."
+            : string.IsNullOrWhiteSpace(query)
+                ? $"Showing {limited.Count} of {_allInstalledApps.Count} installed apps & games"
+                : $"{limited.Count} match(es) for \"{query}\"";
+    }
 
     public void RecordIpcEvent(IpcMessage message)
     {
@@ -230,6 +340,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             _ = ToggleStartupHandler(value);
         }
+    }
+
+    partial void OnIsTaskbarPluginEnabledChanged(bool value)
+    {
+        if (!value && SelectedNavIndex == 5)
+        {
+            SelectedNavIndex = 0;
+        }
+
+        if (!_suppressSettingsSave && SaveSettingsHandler is not null)
+        {
+            _ = SaveSettingsHandler(BuildCurrentSettings());
+        }
+    }
+
+    partial void OnSelectedNavIndexChanged(int value)
+    {
+        if (value == 5 && _allInstalledApps.Count == 0 && !IsLoadingApps)
+        {
+            _ = LoadInstalledAppsAsync(forceRefresh: false);
+        }
+    }
+
+    partial void OnAppSearchQueryChanged(string value)
+    {
+        ApplyInstalledAppsFilter();
     }
 
     [RelayCommand]
@@ -380,5 +516,102 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void ClearLog()
     {
         IpcLogEntries.Clear();
+    }
+
+    [RelayCommand]
+    private async Task CreateTaskbarGroupAsync()
+    {
+        string name = NewTaskbarGroupName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name) || CreateTaskbarGroupHandler is null)
+        {
+            return;
+        }
+
+        NewTaskbarGroupName = string.Empty;
+        await CreateTaskbarGroupHandler(name);
+    }
+
+    [RelayCommand]
+    private async Task DeleteTaskbarGroupAsync(TaskbarGroupItemViewModel? group)
+    {
+        if (group is not null && DeleteTaskbarGroupHandler is not null)
+        {
+            await DeleteTaskbarGroupHandler(group.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PinTaskbarGroupAsync(TaskbarGroupItemViewModel? group)
+    {
+        if (group is not null && PinTaskbarGroupHandler is not null)
+        {
+            await PinTaskbarGroupHandler(group.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task PreviewTaskbarGroupAsync(TaskbarGroupItemViewModel? group)
+    {
+        if (group is not null && PreviewTaskbarGroupHandler is not null)
+        {
+            await PreviewTaskbarGroupHandler(group.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshTaskbarGroupIconAsync(TaskbarGroupItemViewModel? group)
+    {
+        if (group is not null && RefreshTaskbarGroupIconHandler is not null)
+        {
+            await RefreshTaskbarGroupIconHandler(group.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddInstalledAppToSelectedGroupAsync(InstalledAppInfo? app)
+    {
+        if (app is not null && SelectedTaskbarGroup is not null && AddInstalledAppToGroupHandler is not null)
+        {
+            await AddInstalledAppToGroupHandler(SelectedTaskbarGroup.Id, app);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveTaskbarItemAsync(TaskbarEntryViewModel? entry)
+    {
+        if (entry is not null && SelectedTaskbarGroup is not null && RemoveTaskbarItemHandler is not null)
+        {
+            await RemoveTaskbarItemHandler(SelectedTaskbarGroup.Id, entry.FullPath);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshInstalledAppsAsync()
+    {
+        await LoadInstalledAppsAsync(forceRefresh: true);
+    }
+
+    public async Task LoadInstalledAppsAsync(bool forceRefresh)
+    {
+        if (LoadInstalledAppsHandler is null)
+        {
+            return;
+        }
+
+        IsLoadingApps = true;
+        InstalledAppsStatusText = "Scanning Start Menu & Windows Apps...";
+        try
+        {
+            _allInstalledApps = await LoadInstalledAppsHandler(forceRefresh);
+            ApplyInstalledAppsFilter();
+        }
+        catch (Exception ex)
+        {
+            InstalledAppsStatusText = $"Failed to load apps: {ex.Message}";
+        }
+        finally
+        {
+            IsLoadingApps = false;
+        }
     }
 }

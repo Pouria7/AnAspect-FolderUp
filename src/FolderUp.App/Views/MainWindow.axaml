@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:FolderUp.App.ViewModels"
+        xmlns:platform="using:FolderUp.Core.Services.Platform"
         x:Class="FolderUp.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="AnAspect FolderUp"
@@ -173,6 +174,26 @@
                                 Background="{DynamicResource AppCardSurfaceBrush}"
                                 VerticalAlignment="Center">
                             <TextBlock Text="{Binding ManagedFolderCount}" FontSize="11" />
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Button Classes="nav-btn"
+                        Classes.active="{Binding IsTaskbarTab}"
+                        IsVisible="{Binding IsTaskbarPluginEnabled}"
+                        Command="{Binding SelectTabCommand}"
+                        CommandParameter="5">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                        <Border Grid.Column="0" Classes="nav-indicator" />
+                        <PathIcon Grid.Column="1" Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center"
+                                  Data="M3,5 C3,3.895 3.895,3 5,3 L19,3 C20.105,3 21,3.895 21,5 L21,15 C21,16.105 20.105,17 19,17 L5,17 C3.895,17 3,16.105 3,15 Z M5,19 L19,19 C19.552,19 20,19.448 20,20 C20,20.552 19.552,21 19,21 L5,21 C4.448,21 4,20.552 4,20 C4,19.448 4.448,19 5,19 Z" />
+                        <TextBlock Grid.Column="2" Text="{Binding TaskbarPluginNavTitle}" VerticalAlignment="Center" FontSize="13" />
+                        <Border Grid.Column="3"
+                                CornerRadius="999"
+                                Padding="7,1"
+                                Background="{DynamicResource AppCardSurfaceBrush}"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding TaskbarGroupCount}" FontSize="11" />
                         </Border>
                     </Grid>
                 </Button>
@@ -530,25 +551,55 @@
                         </Border>
 
                         <Border Classes="card">
-                            <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Plugins" FontWeight="Medium" />
-                                    <TextBlock Text="{Binding LoadedPluginCount, StringFormat='{}{0} extension(s) loaded'}"
-                                               FontSize="12"
-                                               Foreground="{DynamicResource AppMutedTextBrush}" />
-                                    <TextBlock Text="{Binding PluginsDirectory}"
-                                               FontFamily="Consolas"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource AppMutedTextBrush}"
-                                               Opacity="0.8"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                                <Button Grid.Column="1"
-                                        Classes="soft-btn"
-                                        Content="Open Plugins Folder"
-                                        Click="OnOpenPluginsFolderClick"
-                                        VerticalAlignment="Center" />
-                            </Grid>
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Plugins" FontWeight="Medium" />
+                                        <TextBlock Text="{Binding LoadedPluginCount, StringFormat='{}{0} external extension(s) loaded'}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}" />
+                                        <TextBlock Text="{Binding PluginsDirectory}"
+                                                   FontFamily="Consolas"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                                   Opacity="0.8"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Classes="soft-btn"
+                                            Content="Open Plugins Folder"
+                                            Click="OnOpenPluginsFolderClick"
+                                            VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Height="1" Background="{DynamicResource AppCardBorderBrush}" />
+
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding TaskbarPluginName}" FontWeight="Medium" />
+                                            <Border CornerRadius="999"
+                                                    Padding="7,1"
+                                                    Background="{DynamicResource AppNavActiveBrush}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="Built-in" FontSize="10.5" FontWeight="SemiBold" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding TaskbarPluginVersion}"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}" />
+                                        <TextBlock Text="Adds the Taskbar sidebar tab for creating virtual app groups and pinning them directly to the Windows Taskbar."
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1"
+                                                  IsChecked="{Binding IsTaskbarPluginEnabled}"
+                                                  OnContent="Enabled"
+                                                  OffContent="Disabled"
+                                                  VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
                         </Border>
 
                         <Border Classes="card">
@@ -698,6 +749,256 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- TAB 5: Taskbar Groups (Built-in Plugin) -->
+                <Grid Grid.Row="1"
+                      RowDefinitions="Auto,*"
+                      RowSpacing="14"
+                      IsVisible="{Binding IsTaskbarTab}">
+                    <!-- Header + Create Group Bar -->
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="Taskbar Groups" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="Create virtual app groups without Desktop folders and pin them straight to your Windows Taskbar."
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBox Grid.Column="1"
+                                 Text="{Binding NewTaskbarGroupName}"
+                                 PlaceholderText="New group name (e.g. Games, Work)..."
+                                 Width="230"
+                                 VerticalAlignment="Center"
+                                 KeyDown="OnNewTaskbarGroupKeyDown" />
+                        <Button Grid.Column="2"
+                                Classes="primary-btn"
+                                Content="+ Create Group"
+                                Command="{Binding CreateTaskbarGroupCommand}"
+                                VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- Main Two-Pane Layout: Left = Groups List, Right = Group Editor & App Picker -->
+                    <Grid Grid.Row="1" ColumnDefinitions="260,*" ColumnSpacing="14">
+                        <!-- Left Pane: Taskbar Groups -->
+                        <Border Grid.Column="0" Classes="card" Padding="10">
+                            <DockPanel LastChildFill="True">
+                                <TextBlock DockPanel.Dock="Top"
+                                           Text="Your Groups"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           Margin="4,2,4,8" />
+
+                                <TextBlock IsVisible="{Binding !HasTaskbarGroups}"
+                                           Text="No Taskbar groups yet. Create one above to get started."
+                                           FontSize="12"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="6,12" />
+
+                                <ListBox ItemsSource="{Binding TaskbarGroups}"
+                                         SelectedItem="{Binding SelectedTaskbarGroup}"
+                                         IsVisible="{Binding HasTaskbarGroups}"
+                                         Background="Transparent">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TaskbarGroupItemViewModel">
+                                            <StackPanel Spacing="2" Margin="2,4">
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontWeight="SemiBold"
+                                                           FontSize="13.5"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding ItemsSubtitle}"
+                                                           FontSize="11.5"
+                                                           Foreground="{DynamicResource AppMutedTextBrush}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Right Pane: Selected Group Editor + Installed Apps Picker -->
+                        <Border Grid.Column="1" Classes="card" Padding="16,14">
+                            <Grid>
+                                <StackPanel IsVisible="{Binding !HasSelectedTaskbarGroup}"
+                                            VerticalAlignment="Center"
+                                            HorizontalAlignment="Center"
+                                            Spacing="6">
+                                    <TextBlock Text="Select or create a Taskbar group"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="Add apps from your installed list or browse any file/folder, then click Pin to Taskbar."
+                                               FontSize="12"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               TextWrapping="Wrap"
+                                               TextAlignment="Center"
+                                               MaxWidth="360" />
+                                </StackPanel>
+
+                                <Grid IsVisible="{Binding HasSelectedTaskbarGroup}"
+                                      RowDefinitions="Auto,Auto,*,Auto"
+                                      RowSpacing="12">
+                                    <!-- Group Action Bar -->
+                                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{Binding SelectedTaskbarGroup.Name}"
+                                                       FontSize="18"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding SelectedTaskbarGroup.ItemsSubtitle}"
+                                                       FontSize="11.5"
+                                                       Foreground="{DynamicResource AppMutedTextBrush}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <Button Classes="primary-btn"
+                                                    Content="Pin to Taskbar"
+                                                    Command="{Binding PinTaskbarGroupCommand}"
+                                                    CommandParameter="{Binding SelectedTaskbarGroup}" />
+                                            <Button Classes="soft-btn"
+                                                    Content="Preview"
+                                                    Command="{Binding PreviewTaskbarGroupCommand}"
+                                                    CommandParameter="{Binding SelectedTaskbarGroup}" />
+                                            <Button Classes="soft-btn"
+                                                    Content="Refresh"
+                                                    Command="{Binding RefreshTaskbarGroupIconCommand}"
+                                                    CommandParameter="{Binding SelectedTaskbarGroup}" />
+                                            <Button Classes="soft-btn"
+                                                    Content="Delete"
+                                                    Command="{Binding DeleteTaskbarGroupCommand}"
+                                                    CommandParameter="{Binding SelectedTaskbarGroup}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Current Items in Group + Browse Buttons -->
+                                    <Border Grid.Row="1"
+                                            CornerRadius="8"
+                                            Padding="10"
+                                            Background="{DynamicResource AppStatusCardBrush}"
+                                            BorderBrush="{DynamicResource AppCardBorderBrush}"
+                                            BorderThickness="1">
+                                        <StackPanel Spacing="8">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="Items in this group"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Button Grid.Column="1"
+                                                        Classes="soft-btn"
+                                                        Content="Browse File / App..."
+                                                        Padding="10,4"
+                                                        FontSize="11.5"
+                                                        Click="OnBrowseFileForTaskbarGroupClick" />
+                                                <Button Grid.Column="2"
+                                                        Classes="soft-btn"
+                                                        Content="Browse Folder..."
+                                                        Padding="10,4"
+                                                        FontSize="11.5"
+                                                        Click="OnBrowseFolderForTaskbarGroupClick" />
+                                            </Grid>
+
+                                            <ScrollViewer MaxHeight="96" HorizontalScrollBarVisibility="Disabled">
+                                                <ItemsControl ItemsSource="{Binding SelectedTaskbarGroup.Items}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:TaskbarEntryViewModel">
+                                                            <Border CornerRadius="6"
+                                                                    Padding="8,4"
+                                                                    Margin="0,0,6,6"
+                                                                    Background="{DynamicResource AppCardSurfaceBrush}"
+                                                                    BorderBrush="{DynamicResource AppCardBorderBrush}"
+                                                                    BorderThickness="1">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                    <TextBlock Text="{Binding DisplayName}"
+                                                                               FontSize="12"
+                                                                               VerticalAlignment="Center"
+                                                                               MaxWidth="160"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                    <Button Content="✕"
+                                                                            FontSize="10"
+                                                                            Padding="4,1"
+                                                                            Background="Transparent"
+                                                                            BorderThickness="0"
+                                                                            Cursor="Hand"
+                                                                            ToolTip.Tip="Remove from group"
+                                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RemoveTaskbarItemCommand}"
+                                                                            CommandParameter="{Binding}" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Installed Apps & Games Picker -->
+                                    <DockPanel Grid.Row="2" LastChildFill="True">
+                                        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                                            <TextBox Grid.Column="0"
+                                                     Text="{Binding AppSearchQuery}"
+                                                     PlaceholderText="Search installed apps &amp; games (Start Menu + Windows Apps)..." />
+                                            <Button Grid.Column="1"
+                                                    Classes="soft-btn"
+                                                    Content="Rescan Apps"
+                                                    IsEnabled="{Binding !IsLoadingApps}"
+                                                    Command="{Binding RefreshInstalledAppsCommand}" />
+                                        </Grid>
+
+                                        <Border CornerRadius="8"
+                                                BorderThickness="1"
+                                                BorderBrush="{DynamicResource AppCardBorderBrush}"
+                                                Background="{DynamicResource AppStatusCardBrush}">
+                                            <ScrollViewer>
+                                                <ItemsControl ItemsSource="{Binding FilteredInstalledApps}" Margin="6">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="platform:InstalledAppInfo">
+                                                            <Grid ColumnDefinitions="*,Auto,Auto"
+                                                                  ColumnSpacing="10"
+                                                                  Margin="4,3">
+                                                                <TextBlock Grid.Column="0"
+                                                                           Text="{Binding DisplayName}"
+                                                                           FontSize="12.5"
+                                                                           VerticalAlignment="Center"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <Border Grid.Column="1"
+                                                                        CornerRadius="999"
+                                                                        Padding="7,1"
+                                                                        Background="{DynamicResource AppCardSurfaceBrush}"
+                                                                        VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding Source}"
+                                                                               FontSize="10.5"
+                                                                               Foreground="{DynamicResource AppMutedTextBrush}" />
+                                                                </Border>
+                                                                <Button Grid.Column="2"
+                                                                        Classes="soft-btn"
+                                                                        Content="+ Add"
+                                                                        Padding="10,3"
+                                                                        FontSize="11.5"
+                                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).AddInstalledAppToSelectedGroupCommand}"
+                                                                        CommandParameter="{Binding}" />
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </Border>
+                                    </DockPanel>
+
+                                    <TextBlock Grid.Row="3"
+                                               Text="{Binding InstalledAppsStatusText}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource AppMutedTextBrush}" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
             </Grid>
         </Border>
     </Grid>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -14,8 +15,13 @@ using FolderUp.Core.Models;
 using FolderUp.Core.Plugins;
 using FolderUp.Core.Popup;
 using FolderUp.Core.Services;
+using FolderUp.Core.Services.Platform;
 using FolderUp.Core.Storage;
 using FolderUp.Core.Watchers;
+using FolderUp.Plugins.Taskbar;
+using FolderUp.Plugins.Taskbar.Models;
+using FolderUp.Plugins.Taskbar.Services;
+using FolderUp.Plugins.Taskbar.Storage;
 using FolderUp.Win32.Services;
 
 namespace FolderUp.App;
@@ -30,10 +36,13 @@ public partial class App : Application
     private readonly FolderWatcherManager _folderWatchers = new();
     private readonly ShortcutWatcherService _shortcutWatcher = new();
     private readonly RegistryStartupService _startupService = new();
+    private readonly TaskbarGroupStore _taskbarGroupStore = new();
+    private readonly InstalledAppsService _installedAppsService = new();
 
     private ShellIconExtractor? _iconExtractor;
     private ShellNotificationService? _notificationService;
     private ManagedFolderService? _managedFolderService;
+    private TaskbarGroupService? _taskbarGroupService;
     private PluginRegistry _pluginRegistry = PluginRegistry.Empty;
     private PopupOverlayWindow? _popupWindow;
     private NamedPipeIpcServer? _ipcServer;
@@ -50,6 +59,13 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            if (!string.IsNullOrWhiteSpace(Program.InitialLaunchArgs.PinHelperGroupId))
+            {
+                RunPinHelperMode(desktop, Program.InitialLaunchArgs.PinHelperGroupId);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
+
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             desktop.ShutdownRequested += OnShutdownRequested;
 
@@ -59,6 +75,27 @@ public partial class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private void RunPinHelperMode(IClassicDesktopStyleApplicationLifetime desktop, string groupId)
+    {
+        desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+
+        AppConfig appConfig = _configStore.LoadAsync().GetAwaiter().GetResult();
+        ApplyThemeMode(appConfig.Settings.ThemeMode);
+
+        TaskbarGroupConfig tbConfig = _taskbarGroupStore.LoadAsync().GetAwaiter().GetResult();
+        TaskbarGroup? group = tbConfig.Groups.FirstOrDefault(
+            g => string.Equals(g.Id, groupId, StringComparison.OrdinalIgnoreCase));
+
+        if (group is null)
+        {
+            desktop.Shutdown();
+            return;
+        }
+
+        string exePath = Environment.ProcessPath ?? string.Empty;
+        desktop.MainWindow = new TaskbarPinWindow(group, exePath);
     }
 
     private void InitializeHostServices()
@@ -79,6 +116,10 @@ public partial class App : Application
             shortcutService,
             dynamicIconService,
             _notificationService);
+        _taskbarGroupService = new TaskbarGroupService(
+            _taskbarGroupStore,
+            shortcutService,
+            dynamicIconService);
         _managedFolderService.ShortcutIntentionallyDeleted += (_, path) =>
             _shortcutWatcher.SuppressPathBriefly(path);
 
@@ -124,6 +165,17 @@ public partial class App : Application
         _mainViewModel.ToggleStartupHandler = ToggleStartupAsync;
         _mainViewModel.ScanDesktopHandler = ScanDesktopAndRefreshAsync;
         _mainViewModel.ResetIconCacheHandler = ResetDesktopIconCacheAsync;
+
+        // Taskbar Groups built-in plugin handlers
+        _mainViewModel.CreateTaskbarGroupHandler = CreateTaskbarGroupAsync;
+        _mainViewModel.DeleteTaskbarGroupHandler = DeleteTaskbarGroupAsync;
+        _mainViewModel.AddInstalledAppToGroupHandler = AddInstalledAppToTaskbarGroupAsync;
+        _mainViewModel.AddCustomPathToGroupHandler = AddCustomPathToTaskbarGroupAsync;
+        _mainViewModel.RemoveTaskbarItemHandler = RemoveTaskbarItemAsync;
+        _mainViewModel.PinTaskbarGroupHandler = LaunchTaskbarPinHelperAsync;
+        _mainViewModel.PreviewTaskbarGroupHandler = PreviewTaskbarGroupAsync;
+        _mainViewModel.RefreshTaskbarGroupIconHandler = RefreshTaskbarGroupIconFromUiAsync;
+        _mainViewModel.LoadInstalledAppsHandler = (force) => _installedAppsService.GetInstalledAppsAsync(force);
     }
 
     private async Task LoadConfigSummaryAsync()
@@ -277,18 +329,30 @@ public partial class App : Application
         }
     }
 
-    private async Task RefreshUiStateAsync()
+    private async Task RefreshUiStateAsync(string? preferredTaskbarGroupId = null)
     {
         AppConfig config = await _configStore.LoadAsync();
         SyncWatchers(config.Folders);
         IReadOnlyList<DesktopCandidateViewModel> candidates = ScanDesktopCandidates(config.Folders);
         bool startupEnabled = _startupService.IsEnabled();
 
+        var taskbarViewModels = new List<TaskbarGroupItemViewModel>();
+        if (_taskbarGroupService is not null)
+        {
+            IReadOnlyList<TaskbarGroup> groups = await _taskbarGroupService.GetGroupsAsync();
+            foreach (TaskbarGroup group in groups.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                IReadOnlyList<string> itemPaths = _taskbarGroupService.GetGroupItemPaths(group);
+                taskbarViewModels.Add(new TaskbarGroupItemViewModel(group, itemPaths));
+            }
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             ApplyThemeMode(config.Settings.ThemeMode);
             _mainViewModel.LoadFromConfig(config, startupEnabled);
             _mainViewModel.SetDesktopCandidates(candidates);
+            _mainViewModel.SetTaskbarGroups(taskbarViewModels, preferredTaskbarGroupId);
             UpdateTrayTooltip(config.Folders);
         });
     }
@@ -519,6 +583,7 @@ public partial class App : Application
             config.Settings.PopupIconSize = updated.PopupIconSize;
             config.Settings.MaxVisibleItems = Math.Clamp(updated.MaxVisibleItems, 4, 36);
             config.Settings.StartWithWindows = updated.StartWithWindows;
+            config.Settings.DisabledPluginIds = updated.DisabledPluginIds ?? [];
             await _configStore.SaveAsync(config);
 
             Dispatcher.UIThread.Post(() => ApplyThemeMode(config.Settings.ThemeMode));
@@ -575,7 +640,7 @@ public partial class App : Application
 
     private async Task HandleWatchedFolderChangedAsync(string folderId, bool forceRefresh = false)
     {
-        if (_managedFolderService is null || _isShuttingDown)
+        if (_isShuttingDown)
         {
             return;
         }
@@ -584,6 +649,26 @@ public partial class App : Application
         {
             var config = await _configStore.LoadAsync();
             bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+
+            if (TaskbarGroupService.IsTaskbarGroupId(folderId))
+            {
+                if (_taskbarGroupService is not null)
+                {
+                    await _taskbarGroupService.RefreshGroupIconAsync(
+                        folderId,
+                        config.Settings,
+                        isDark,
+                        _pluginRegistry.IconRenderers,
+                        forceRefresh);
+                }
+                return;
+            }
+
+            if (_managedFolderService is null)
+            {
+                return;
+            }
+
             bool updated = await _managedFolderService.RefreshFolderIconAsync(
                 folderId,
                 _pluginRegistry.IconRenderers,
@@ -646,6 +731,47 @@ public partial class App : Application
         }
 
         var config = await _configStore.LoadAsync();
+
+        if (TaskbarGroupService.IsTaskbarGroupId(folderId) && _taskbarGroupService is not null)
+        {
+            TaskbarGroup? group = await _taskbarGroupService.GetGroupAsync(folderId);
+            if (group is null)
+            {
+                Dispatcher.UIThread.Post(() =>
+                    _mainViewModel.RecordInfo($"MoveFiles failed: unknown Taskbar group '{folderId}'."));
+                return;
+            }
+
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            int added = 0;
+            foreach (string path in droppedPaths)
+            {
+                try
+                {
+                    await _taskbarGroupService.AddCustomPathAsync(
+                        group.Id,
+                        path,
+                        config.Settings,
+                        isDark,
+                        _pluginRegistry.IconRenderers);
+                    added++;
+                }
+                catch (Exception ex)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                        _mainViewModel.RecordInfo($"Add to '{group.Name}' failed: {ex.Message}"));
+                }
+            }
+
+            await RefreshUiStateAsync(group.Id);
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = $"Added {added} item(s) to Taskbar group '{group.Name}'";
+                _mainViewModel.RecordInfo(_mainViewModel.StatusText);
+            });
+            return;
+        }
+
         ManagedFolder? folder = config.Folders.FirstOrDefault(
             f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
 
@@ -792,6 +918,36 @@ public partial class App : Application
         }
 
         var config = await _configStore.LoadAsync();
+
+        if (TaskbarGroupService.IsTaskbarGroupId(folderId) && _taskbarGroupService is not null)
+        {
+            TaskbarGroup? group = await _taskbarGroupService.GetGroupAsync(folderId);
+            if (group is null)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _mainViewModel.StatusText = $"Taskbar group '{folderId}' not found";
+                    _mainViewModel.RecordInfo($"OpenPopup failed: unknown Taskbar group '{folderId}'.");
+                });
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                ShowPopupForDirectory(
+                    group.Id,
+                    group.Name,
+                    group.FolderPath,
+                    config.Settings,
+                    iconSizeOverride: null,
+                    cursorX: cursorX,
+                    cursorY: cursorY,
+                    customItemOrder: group.CustomItemOrder);
+                _mainViewModel.StatusText = $"Opened Taskbar group '{group.Name}'";
+            });
+            return;
+        }
+
         ManagedFolder? folder = config.Folders.FirstOrDefault(
             f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
 
@@ -836,13 +992,34 @@ public partial class App : Application
 
     private async Task SavePopupOrderAsync(string folderId, IReadOnlyList<string> orderedFileNames)
     {
+        AppConfig config = await _configStore.LoadAsync();
+        bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+
+        if (TaskbarGroupService.IsTaskbarGroupId(folderId))
+        {
+            if (_taskbarGroupService is not null)
+            {
+                bool savedTb = await _taskbarGroupService.SaveCustomOrderAsync(
+                    folderId,
+                    orderedFileNames,
+                    config.Settings,
+                    isDark,
+                    _pluginRegistry.IconRenderers);
+                if (savedTb)
+                {
+                    await RefreshUiStateAsync(folderId);
+                    Dispatcher.UIThread.Post(() =>
+                        _mainViewModel.RecordInfo($"Saved custom item order for Taskbar group '{folderId}'."));
+                }
+            }
+            return;
+        }
+
         if (_managedFolderService is null)
         {
             return;
         }
 
-        AppConfig config = await _configStore.LoadAsync();
-        bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
         bool saved = await _managedFolderService.SaveCustomOrderAsync(
             folderId,
             orderedFileNames,
@@ -883,7 +1060,21 @@ public partial class App : Application
         string displayName;
         IReadOnlyList<string>? customOrder;
 
-        if (folder is not null)
+        if (TaskbarGroupService.IsTaskbarGroupId(folderId) && _taskbarGroupService is not null)
+        {
+            TaskbarGroup? group = await _taskbarGroupService.GetGroupAsync(folderId);
+            if (group is not null)
+            {
+                folderPath = group.FolderPath;
+                displayName = group.Name;
+                customOrder = group.CustomItemOrder;
+            }
+            else
+            {
+                return;
+            }
+        }
+        else if (folder is not null)
         {
             folderPath = folder.OriginalFolderPath;
             displayName = folder.DisplayName;
@@ -1078,6 +1269,255 @@ public partial class App : Application
         _ipcServer?.Dispose();
         _ipcServer = null;
 
+        _taskbarGroupStore.Dispose();
         _configStore.Dispose();
+    }
+
+    // ─── Taskbar Groups Built-in Plugin Actions ───────────────────────────
+
+    private async Task CreateTaskbarGroupAsync(string name)
+    {
+        if (_taskbarGroupService is null)
+        {
+            return;
+        }
+
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return;
+        }
+
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            TaskbarGroup created = await _taskbarGroupService.CreateGroupAsync(
+                name,
+                exePath,
+                config.Settings,
+                isDark,
+                _pluginRegistry.IconRenderers);
+
+            await RefreshUiStateAsync(created.Id);
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = $"Created Taskbar group '{created.Name}'";
+                _mainViewModel.RecordInfo($"Created Taskbar group '{created.Name}' ({created.Id}).");
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Create Taskbar group failed";
+                _mainViewModel.RecordInfo($"Create Taskbar group error: {ex.Message}");
+            });
+        }
+    }
+
+    private async Task DeleteTaskbarGroupAsync(string groupId)
+    {
+        if (_taskbarGroupService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            bool deleted = await _taskbarGroupService.DeleteGroupAsync(groupId);
+            await RefreshUiStateAsync();
+            if (deleted)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _mainViewModel.StatusText = "Taskbar group deleted";
+                    _mainViewModel.RecordInfo($"Deleted Taskbar group '{groupId}'.");
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Delete Taskbar group error: {ex.Message}"));
+        }
+    }
+
+    private async Task AddInstalledAppToTaskbarGroupAsync(string groupId, InstalledAppInfo app)
+    {
+        if (_taskbarGroupService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            await _taskbarGroupService.AddInstalledAppAsync(
+                groupId,
+                app,
+                config.Settings,
+                isDark,
+                _pluginRegistry.IconRenderers);
+
+            await RefreshUiStateAsync(groupId);
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = $"Added '{app.DisplayName}' to Taskbar group";
+                _mainViewModel.RecordInfo($"Added installed app '{app.DisplayName}' to group '{groupId}'.");
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Add app error: {ex.Message}"));
+        }
+    }
+
+    private async Task AddCustomPathToTaskbarGroupAsync(string groupId, string sourcePath)
+    {
+        if (_taskbarGroupService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            await _taskbarGroupService.AddCustomPathAsync(
+                groupId,
+                sourcePath,
+                config.Settings,
+                isDark,
+                _pluginRegistry.IconRenderers);
+
+            await RefreshUiStateAsync(groupId);
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = $"Added '{Path.GetFileName(sourcePath)}' to Taskbar group";
+                _mainViewModel.RecordInfo($"Added custom item '{sourcePath}' to group '{groupId}'.");
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Add custom item error: {ex.Message}"));
+        }
+    }
+
+    private async Task RemoveTaskbarItemAsync(string groupId, string itemPath)
+    {
+        if (_taskbarGroupService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            await _taskbarGroupService.RemoveItemAsync(
+                groupId,
+                itemPath,
+                config.Settings,
+                isDark,
+                _pluginRegistry.IconRenderers);
+
+            await RefreshUiStateAsync(groupId);
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = $"Removed '{Path.GetFileNameWithoutExtension(itemPath)}'";
+                _mainViewModel.RecordInfo($"Removed item '{itemPath}' from group '{groupId}'.");
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Remove item error: {ex.Message}"));
+        }
+    }
+
+    private async Task RefreshTaskbarGroupIconFromUiAsync(string groupId)
+    {
+        if (_taskbarGroupService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            await _taskbarGroupService.RefreshGroupIconAsync(
+                groupId,
+                config.Settings,
+                isDark,
+                _pluginRegistry.IconRenderers,
+                forceRefresh: true);
+
+            await RefreshUiStateAsync(groupId);
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Taskbar group icon refreshed";
+                _mainViewModel.RecordInfo($"Refreshed icon for Taskbar group '{groupId}'.");
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Taskbar icon refresh error: {ex.Message}"));
+        }
+    }
+
+    private async Task PreviewTaskbarGroupAsync(string groupId)
+    {
+        var (cursorX, cursorY) = CursorService.GetCursorPosition();
+        await OpenManagedFolderPopupAsync(groupId, cursorX, cursorY);
+    }
+
+    private async Task LaunchTaskbarPinHelperAsync(string groupId)
+    {
+        if (_taskbarGroupService is null)
+        {
+            return;
+        }
+
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return;
+        }
+
+        try
+        {
+            AppConfig config = await _configStore.LoadAsync();
+            bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            await _taskbarGroupService.RefreshGroupIconAsync(
+                groupId,
+                config.Settings,
+                isDark,
+                _pluginRegistry.IconRenderers,
+                forceRefresh: false);
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = exePath,
+                Arguments = $"--pin-helper \"{groupId}\"",
+                UseShellExecute = false
+            });
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Pin Helper opened — right-click its Taskbar icon → Pin to taskbar";
+                _mainViewModel.RecordInfo($"Launched Taskbar Pin Helper for '{groupId}'.");
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+                _mainViewModel.RecordInfo($"Pin Helper launch error: {ex.Message}"));
+        }
     }
 }

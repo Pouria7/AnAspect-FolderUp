@@ -14,6 +14,15 @@ internal static class Program
     {
         var parsed = CliArgumentsParser.Parse(args);
 
+        // Pin Helper mode runs as a dedicated short-lived process with its own AppUserModelID
+        // so Windows Taskbar lets the user pin the specific FolderUp Taskbar group directly.
+        if (!string.IsNullOrWhiteSpace(parsed.PinHelperGroupId))
+        {
+            TaskbarPinHelper.SetProcessAppUserModelId($"AnAspect.FolderUp.Taskbar.{parsed.PinHelperGroupId}");
+            InitialLaunchArgs = parsed;
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+
         using var mutex = new Mutex(initiallyOwned: true, IpcConstants.MutexName, out bool createdNew);
         if (!createdNew)
         {

@@ -92,4 +92,60 @@ public partial class MainWindow : Window
             await option.MarkCopiedAsync();
         }
     }
+
+    private void OnNewTaskbarGroupKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainWindowViewModel vm)
+        {
+            vm.CreateTaskbarGroupCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private async void OnBrowseFileForTaskbarGroupClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm ||
+            vm.SelectedTaskbarGroup is null ||
+            vm.AddCustomPathToGroupHandler is null)
+        {
+            return;
+        }
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = $"Add app or file to '{vm.SelectedTaskbarGroup.Name}'",
+            AllowMultiple = true
+        });
+
+        foreach (IStorageFile file in files)
+        {
+            string? localPath = file.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(localPath))
+            {
+                await vm.AddCustomPathToGroupHandler(vm.SelectedTaskbarGroup.Id, localPath);
+            }
+        }
+    }
+
+    private async void OnBrowseFolderForTaskbarGroupClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm ||
+            vm.SelectedTaskbarGroup is null ||
+            vm.AddCustomPathToGroupHandler is null)
+        {
+            return;
+        }
+
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = $"Add folder shortcut to '{vm.SelectedTaskbarGroup.Name}'",
+            AllowMultiple = false
+        });
+
+        string? localPath = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(localPath))
+        {
+            await vm.AddCustomPathToGroupHandler(vm.SelectedTaskbarGroup.Id, localPath);
+        }
+    }
 }

@@ -1,0 +1,73 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="FolderUp.App.Views.TaskbarPinWindow"
+        Title="Pin to Taskbar — AnAspect FolderUp"
+        Width="450"
+        Height="270"
+        CanResize="False"
+        ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
+        TransparencyLevelHint="Mica, AcrylicBlur, None"
+        Background="Transparent">
+    <Border Padding="24,20"
+            Background="{DynamicResource AppContentSurfaceBrush}">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16">
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                <Border Width="52"
+                        Height="52"
+                        CornerRadius="12"
+                        Background="{DynamicResource AppCardSurfaceBrush}"
+                        BorderBrush="{DynamicResource AppCardBorderBrush}"
+                        BorderThickness="1"
+                        Padding="6">
+                    <Image x:Name="GroupIconImage" Stretch="Uniform" />
+                </Border>
+                <StackPanel VerticalAlignment="Center" Spacing="3">
+                    <TextBlock x:Name="GroupNameText"
+                               Text="Taskbar Group"
+                               FontSize="19"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="Ready to pin to your Windows Taskbar"
+                               FontSize="12"
+                               Foreground="{DynamicResource AppMutedTextBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <Border Grid.Row="1"
+                    CornerRadius="10"
+                    Padding="14,12"
+                    Background="{DynamicResource AppCardSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppCardBorderBrush}"
+                    BorderThickness="1">
+                <StackPanel Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="1. Right-click this group's icon on the Windows Taskbar below."
+                               FontSize="12.5"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="2. Click 'Pin to taskbar'."
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="3. Click Done — clicking the pinned icon will open your FolderUp popup."
+                               FontSize="12.5"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
+                <Button Grid.Column="0"
+                        Content="Show Shortcut Folder"
+                        Click="OnShowShortcutFolderClick"
+                        Padding="12,7"
+                        CornerRadius="7" />
+                <Button Grid.Column="2"
+                        Content="Done"
+                        Click="OnDoneClick"
+                        Padding="20,7"
+                        CornerRadius="7"
+                        FontWeight="SemiBold"
+                        Background="{DynamicResource AppAccentBrush}"
+                        Foreground="White" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>
