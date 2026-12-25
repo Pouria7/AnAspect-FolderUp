@@ -15,6 +15,11 @@ on:
         type: boolean
         required: false
         default: true
+      prerelease:
+        description: "Mark the release as a pre-release (beta)"
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -149,11 +154,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $repo = "${{ github.repository }}"
           $tag = "${{ steps.relver.outputs.tag }}"
           $files = Get-ChildItem -Path dist -File | ForEach-Object { $_.FullName }
-          gh release view $tag *> $null
+          $isPrerelease = $tag.Contains('-') -or ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.prerelease }}" -eq "true")
+          gh release view $tag --repo $repo *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $files --clobber
+            gh release upload $tag $files --repo $repo --clobber
           } else {
-            gh release create $tag $files --title "AnAspect FolderUp $tag" --target "${{ github.sha }}" --generate-notes
+            $createArgs = @("release", "create", $tag) + $files + @("--repo", $repo, "--title", "AnAspect FolderUp $tag", "--target", "${{ github.sha }}", "--generate-notes")
+            if ($isPrerelease) {
+              $createArgs += "--prerelease"
+            }
+            & gh @createArgs
           }
