@@ -58,7 +58,6 @@ public partial class PopupOverlayWindow : Window
     private double _activeScaling = 1.0;
     private double _animStartOpacity;
     private double _animStartScale = 1.0;
-    private int _animStartPixelY;
     private bool _isOpening;
     private bool _isClosingAnimated;
     private bool _allowClose;
@@ -168,9 +167,8 @@ public partial class PopupOverlayWindow : Window
             metrics.EstimateCardHeight(snapshot.VisibleItems.Count, ItemsScrollViewer.MaxHeight));
         UpdateTargetPosition(metrics.CardWidth, estimatedHeight);
 
-        int startOffsetPx = (int)Math.Round(16.0 * _activeScaling);
         SetBackdropMode(acrylicEnabled: false);
-        ApplyWindowFrame(opacity: 0.0, scale: MinScale, pixelY: _targetPixelY + startOffsetPx);
+        ApplyWindowFrame(opacity: 0.0, scale: MinScale, pixelY: _targetPixelY);
 
         // Show invisible click-catcher backdrop FIRST and underneath the popup window.
         ShowBackdrop();
@@ -317,6 +315,14 @@ public partial class PopupOverlayWindow : Window
 
         _targetPixelX = _lastScreenBounds.X + (int)Math.Round(placement.Left * _activeScaling);
         _targetPixelY = _lastScreenBounds.Y + (int)Math.Round(placement.Top * _activeScaling);
+
+        // Pin RenderTransformOrigin directly to the cursor's relative point on the popup card
+        // so it blooms out of (and collapses back into) the exact mouse/shortcut location.
+        double cursorLocalX = (_lastCursorX - _targetPixelX) / _activeScaling;
+        double cursorLocalY = (_lastCursorY - _targetPixelY) / _activeScaling;
+        double originX = Math.Clamp(cursorLocalX / Math.Max(1.0, cardWidth), 0.0, 1.0);
+        double originY = Math.Clamp(cursorLocalY / Math.Max(1.0, cardHeight), 0.0, 1.0);
+        PopupCard.RenderTransformOrigin = new RelativePoint(originX, originY, RelativeUnit.Relative);
     }
 
     private void ShowBackdrop()
@@ -763,8 +769,7 @@ public partial class PopupOverlayWindow : Window
         SetBackdropMode(acrylicEnabled: false);
         _animStartOpacity = 0.0;
         _animStartScale = MinScale;
-        _animStartPixelY = _targetPixelY + (int)Math.Round(16.0 * _activeScaling);
-        ApplyWindowFrame(_animStartOpacity, _animStartScale, _animStartPixelY);
+        ApplyWindowFrame(_animStartOpacity, _animStartScale, _targetPixelY);
         _animationStopwatch.Restart();
         _animationTimer.Start();
     }
@@ -782,7 +787,6 @@ public partial class PopupOverlayWindow : Window
 
         _animStartOpacity = Opacity;
         _animStartScale = _contentScale.ScaleX;
-        _animStartPixelY = Position.Y;
         _animationStopwatch.Restart();
         _animationTimer.Start();
     }
@@ -798,9 +802,8 @@ public partial class PopupOverlayWindow : Window
 
             double scale = Lerp(MinScale, 1.0, eased);
             double opacity = ComputeOpacityForScale(scale);
-            int pixelY = (int)Math.Round(Lerp(_animStartPixelY, _targetPixelY, eased));
 
-            ApplyWindowFrame(opacity, scale, pixelY);
+            ApplyWindowFrame(opacity, scale, _targetPixelY);
 
             if (t >= 1.0)
             {
@@ -814,12 +817,10 @@ public partial class PopupOverlayWindow : Window
             double t = Math.Clamp(elapsed / CloseDurationMs, 0.0, 1.0);
             double eased = EaseInCubic(t);
 
-            int dropTargetY = _animStartPixelY + (int)Math.Round(12.0 * _activeScaling);
             double scale = Lerp(_animStartScale, MinScale, eased);
             double opacity = Math.Min(_animStartOpacity, ComputeOpacityForScale(scale));
-            int pixelY = (int)Math.Round(Lerp(_animStartPixelY, dropTargetY, eased));
 
-            ApplyWindowFrame(opacity, scale, pixelY);
+            ApplyWindowFrame(opacity, scale, _targetPixelY);
 
             if (t >= 1.0)
             {
