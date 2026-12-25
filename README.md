@@ -1,55 +1,114 @@
-# AnAspect FolderUp
+<div align="center">
+  <img src="src/FolderUp.App/Assets/app-icon.png" alt="AnAspect FolderUp Icon" width="96" height="96" />
+  <h1>AnAspect FolderUp</h1>
+  <p><strong>Lightweight Windows 11 dynamic desktop folder popups — clean, native-friendly, and fast.</strong></p>
 
-A lightweight Windows desktop utility built with **C# / .NET 9** and **Avalonia UI** that hides selected desktop folders and replaces them with native `.lnk` shortcuts featuring dynamically generated Windows 11-style adaptive folder icons and instant animated popups.
+  <p>
+    <img src="https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet&logoColor=white" alt=".NET 9" />
+    <img src="https://img.shields.io/badge/UI-Avalonia%2012-8B44AC" alt="Avalonia UI" />
+    <img src="https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D4?logo=windows&logoColor=white" alt="Windows" />
+    <img src="https://img.shields.io/badge/Arch-x64%20%7C%20arm64%20%7C%20x86-2EA44F" alt="Architectures" />
+  </p>
+</div>
+
+---
+
+## What is FolderUp?
+
+**AnAspect FolderUp** turns cluttered desktop folders into sleek, **Windows 11 Start Menu–style dynamic folder popups** — *without* hooking into `explorer.exe` or injecting overlays onto your desktop.
+
+Instead, it uses a safe, native-friendly architecture:
+1. Hides the selected folder using `Hidden | System` attributes (preserving all your files safely on disk).
+2. Creates a native Windows `.lnk` shortcut with a dynamically generated **adaptive folder icon** previewing the items inside.
+3. Double-clicking the shortcut triggers an **instant animated Acrylic popup** via a lightweight System Tray host communicating over **Named Pipes (IPC)**.
+4. Dropping files onto the shortcut (or into an open popup) moves them straight into the folder and refreshes the icon automatically.
+
+---
+
+## Features
+
+- **Adaptive Folder Icons (0 to 4+ Items):**
+  - `0 items` — frosted empty folder container glyph
+  - `1 item` — single centered large icon
+  - `2 items` — side-by-side icons
+  - `3 items` — triangle layout (1 top, 2 bottom)
+  - `4+ items` — crisp 2×2 grid preview
+  - Content-hashed `.ico` cache busting (`256`, `64`, `48`, `32`) + targeted `SHChangeNotify` so only that single desktop icon refreshes without flickering.
+- **Instant Acrylic Popup Window:**
+  - Native Windows 11 `AcrylicBlur` backdrop with DWM rounded window corners.
+  - Smooth open, close, hover, and press animations.
+  - Cursor-anchored positioning with multi-monitor DPI scaling and working-area clamping.
+  - Click-outside, `Esc`, and focus-loss dismissal.
+  - Header **Refresh** button and **Show more · Open in Explorer** overflow footer.
+- **Full Drag & Drop:**
+  - Live **in-popup reordering** with a floating ghost tile and automatic gap shifting (persisted and synced with the 2×2 desktop icon).
+  - **Drag items out** of the popup directly onto the Desktop or File Explorer.
+  - **Drop files in** onto the desktop `.lnk` shortcut or directly onto an open popup.
+- **Safe Folder Management & Recovery:**
+  - Tracks managed folders in `%LocalAppData%\AnAspectFolderUp\config.json` (atomic writes).
+  - Watches for deleted desktop shortcuts and flags them as **Orphaned** without ever deleting your hidden data, offering **Recreate Shortcut** or **Unhide Folder**.
+  - One-click **Restore / Unhide All** safety action in Settings.
+- **Windows 11 Fluent Settings App:**
+  - Mica backdrop with synchronized **Dark / Light / System** themes across both the Settings App and Popup.
+  - Configurable popup icon size (`Small` / `Medium` / `Large`) and max visible items (`4–36`).
+  - **Start with Windows** toggle via per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`--minimized`, no Administrator required).
+  - Soft **Reset Icon Cache** button (`ie4uinit.exe -show` + `SHChangeNotify`) without restarting `explorer.exe`.
+- **Plugin-Ready Architecture:**
+  - Clean `FolderUp.Abstractions` contracts (`IIconLayoutRenderer`, `IPopupItemAction`, `IPopupThemeProvider`) with a collectible `AssemblyLoadContext` loader scanning `%LocalAppData%\AnAspectFolderUp\plugins`.
+
+---
+
+## Download & Quick Start
+
+Pre-built **Self-Contained ReadyToRun** packages (no .NET installation required) are available on the [Releases](https://github.com/Pouria7/AnAspect-FolderUp/releases) page:
+
+| Architecture | Package |
+| --- | --- |
+| Windows x64 (most PCs) | `AnAspect-FolderUp-v*-win-x64.zip` |
+| Windows ARM64 | `AnAspect-FolderUp-v*-win-arm64.zip` |
+| Windows x86 (32-bit) | `AnAspect-FolderUp-v*-win-x86.zip` |
+
+1. Download and extract the `.zip` archive for your Windows architecture.
+2. Run **`FolderUp.exe`**.
+3. Click **Scan Desktop** (or **Convert Folder...**) to turn any folder into a dynamic popup shortcut.
+4. Double-click the shortcut to open the popup — or drag files onto it to move them inside!
+
+> **Before uninstalling:** Open **Settings → Restore / Unhide All** to restore all hidden folders back to normal visibility.
+
+---
 
 ## Solution Architecture
 
-- `src/FolderUp.Abstractions` — Plugin-ready extension contracts (`IFolderUpPlugin`, `IIconLayoutRenderer`, `IPopupItemAction`, `IPopupThemeProvider`).
-- `src/FolderUp.Core` — Domain models, atomic JSON configuration storage (`ConfigStore`), CLI argument parser, Named Pipe IPC server/client, and `AssemblyLoadContext`-based `PluginLoader`.
-- `src/FolderUp.Win32` — Isolated Win32 P/Invoke and COM interop services.
-- `src/FolderUp.App` — Avalonia UI desktop host living in the System Tray with single-instance Mutex enforcement.
-- `tests/FolderUp.Tests` — Unit and IPC integration tests.
+```text
+FolderUp.sln
+├── src/
+│   ├── FolderUp.Abstractions   # Plugin contracts (icons, popup actions, themes)
+│   ├── FolderUp.Core           # Models, atomic ConfigStore, IPC, SkiaSharp icons, watchers
+│   ├── FolderUp.Win32          # Isolated Win32 P/Invoke & COM (IShellLinkW, IShellItemImageFactory, DWM, Registry)
+│   └── FolderUp.App            # Avalonia 12 Fluent UI, System Tray host, Acrylic popup & Settings app
+└── tests/
+    └── FolderUp.Tests          # xUnit unit & integration tests
+```
 
-## Current Status: Phase 5
+## Build from Source
 
-### Phase 1
-- [x] Solution & project scaffolding (`Abstractions`, `Core`, `Win32`, `App`, `Tests`)
-- [x] Abstractions, core models, config store, IPC, and plugin loader
-- [x] Win32 cursor interop & Avalonia System Tray host
-- [x] Unit & integration tests
+```bash
+git clone https://github.com/Pouria7/AnAspect-FolderUp.git
+cd AnAspect-FolderUp
+dotnet build FolderUp.sln --configuration Release
+dotnet test FolderUp.sln --configuration Release --no-build
+```
 
-### Phase 2
-- [x] Platform interfaces (`FolderUp.Core/Services/Platform/`)
-- [x] Win32 interop (`IShellLinkW`, `IPersistFile`, `Hidden | System`, `IShellItemImageFactory`, `GetDIBits`, `SHChangeNotify`)
-- [x] SkiaSharp adaptive icon layout renderer (0 / 1 / 2 / 3-triangle / 4+ 2×2 grid) & multi-resolution `.ico` encoder
-- [x] Content-hashed icon cache-busting, `DynamicIconService`, `ManagedFolderService`, and live `Restore All Folders` tray action
-- [x] Phase 2 unit & integration tests
+Requires the **.NET 9 SDK** on Windows.
 
-### Phase 3
-- [x] `FolderContentService`, `PopupPositionCalculator` (cursor-anchored + working-area clamping + multi-monitor DPI), `PopupSizeMetrics`, `DefaultFluentThemeProvider`, `ShellItemLauncher`
-- [x] Native Windows 11 `AcrylicBlur` popup window (`DwmSetWindowAttribute` window-level rounded corners) with smooth open/close/hover animations and click-outside/`Esc`/focus-loss dismissal
-- [x] `OpenPopup` IPC wiring + popup preview tools
-- [x] Phase 3 unit tests
+---
 
-### Phase 4
-- [x] Collision-safe `FileDropService` (files & directories, self-drop guard, cross-volume fallback) + `MoveFiles` IPC wiring
-- [x] Debounced per-folder `FolderWatcherManager` for automatic dynamic icon refreshes
-- [x] `ShortcutWatcherService`, startup orphan reconciliation, and `RecreateShortcutAsync` recovery preserving hidden folders
-- [x] Phase 4 unit & integration tests
+## Support / Donate
 
-### Phase 5
-- [x] Full Windows 11 Fluent **Main Configuration App** with sidebar navigation (**Managed Folders**, **Orphaned**, **Settings**, **Activity Log**)
-- [x] Desktop quick-convert scanner, arbitrary folder picker, inline rename, preview, icon refresh, and single/all restore
-- [x] Prominent **Orphaned Folders** banner & recovery view (**Recreate Shortcut** / **Unhide Folder**)
-- [x] Live **Dark / Light / System** theming synchronized across Main App & Popup
-- [x] Per-user **Start with Windows** toggle via `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`--minimized`, no Admin required)
-- [x] Phase 5 unit & integration tests
+If **AnAspect FolderUp** is useful to you and you would like to support its development:
 
-## Planned Phases
-
-1. **Phase 1:** Project Setup, Tray Host & IPC (done)
-2. **Phase 2:** Win32 Interop & Dynamic Adaptive Icon Engine (done)
-3. **Phase 3:** Instant Popup Window & Acrylic Backdrop (done)
-4. **Phase 4:** Drag & Drop + FileSystemWatchers (done)
-5. **Phase 5:** Main Configuration App & Theming (done)
-6. **Phase 6:** Polish, Multi-Monitor DPI & Edge Cases (next)
+| Asset | Network | Address |
+| --- | --- | --- |
+| **Bitcoin (`BTC`)** | Native SegWit | `bc1qv82vc5tyrxtkqu6qyrfc9743u3wzxngk9f7nk9` |
+| **Ethereum (`ETH`)** | ERC-20 | `0x165b5F7016a19079dc3DE36956157082A8D5284A` |
+| **Tether / BNB (`USDT`)** | BEP-20 (BSC) · ERC-20 | `0x165b5F7016a19079dc3DE36956157082A8D5284A` |

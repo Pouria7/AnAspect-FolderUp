@@ -16,6 +16,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsOrphanedTab))]
     [NotifyPropertyChangedFor(nameof(IsSettingsTab))]
     [NotifyPropertyChangedFor(nameof(IsActivityTab))]
+    [NotifyPropertyChangedFor(nameof(IsDonateTab))]
     private int _selectedNavIndex;
 
     [ObservableProperty]
@@ -76,7 +77,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool IsOrphanedTab => SelectedNavIndex == 1;
     public bool IsSettingsTab => SelectedNavIndex == 2;
     public bool IsActivityTab => SelectedNavIndex == 3;
+    public bool IsDonateTab => SelectedNavIndex == 4;
     public bool HasOrphanedFolders => OrphanedFolderCount > 0;
+
+    public IReadOnlyList<DonationOptionViewModel> DonationOptions { get; } =
+    [
+        new("Bitcoin", "BTC", "Native SegWit", "bc1qv82vc5tyrxtkqu6qyrfc9743u3wzxngk9f7nk9"),
+        new("Ethereum", "ETH", "ERC-20", "0x165b5F7016a19079dc3DE36956157082A8D5284A"),
+        new("Tether / BNB", "USDT", "BEP-20 (BSC) · ERC-20", "0x165b5F7016a19079dc3DE36956157082A8D5284A")
+    ];
 
     public IReadOnlyList<AppThemeMode> AvailableThemeModes { get; } =
         [AppThemeMode.System, AppThemeMode.Light, AppThemeMode.Dark];
@@ -236,6 +245,20 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private void OpenOrphanedTab()
     {
         SelectedNavIndex = 1;
+    }
+
+    [RelayCommand]
+    private void OpenDonateTab()
+    {
+        SelectedNavIndex = 4;
+    }
+
+    public void DisposeDonations()
+    {
+        foreach (DonationOptionViewModel option in DonationOptions)
+        {
+            option.Dispose();
+        }
     }
 
     [RelayCommand]

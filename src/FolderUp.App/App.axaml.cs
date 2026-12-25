@@ -1073,6 +1073,7 @@ public partial class App : Application
 
         _folderWatchers.Dispose();
         _shortcutWatcher.Dispose();
+        _mainViewModel.DisposeDonations();
 
         _ipcServer?.Dispose();
         _ipcServer = null;

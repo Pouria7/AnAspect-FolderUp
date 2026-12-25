@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using FolderUp.App.ViewModels;
@@ -76,5 +77,19 @@ public partial class MainWindow : Window
     {
         Directory.CreateDirectory(AppPaths.PluginsDirectory);
         ShellItemLauncher.OpenFolderInExplorer(AppPaths.PluginsDirectory);
+    }
+
+    private async void OnCopyDonationAddressClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control { DataContext: DonationOptionViewModel option })
+        {
+            return;
+        }
+
+        if (Clipboard is not null)
+        {
+            await Clipboard.SetTextAsync(option.Address);
+            await option.MarkCopiedAsync();
+        }
     }
 }

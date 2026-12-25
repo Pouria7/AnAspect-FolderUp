@@ -122,26 +122,39 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- Bottom Tray Status Card -->
-            <Border DockPanel.Dock="Bottom"
-                    CornerRadius="9"
-                    Padding="12,9"
-                    Background="{DynamicResource AppStatusCardBrush}"
-                    BorderBrush="{DynamicResource AppCardBorderBrush}"
-                    BorderThickness="1">
-                <StackPanel Spacing="3">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <Ellipse Width="7" Height="7" Fill="#22C55E" VerticalAlignment="Center" />
-                        <TextBlock Text="System Tray Active" FontSize="11.5" FontWeight="SemiBold" />
+            <!-- Bottom Footer: Donate + Tray Status Card -->
+            <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+                <Button Classes="nav-btn"
+                        Classes.active="{Binding IsDonateTab}"
+                        Command="{Binding OpenDonateTabCommand}">
+                    <Grid ColumnDefinitions="Auto,Auto,*">
+                        <Border Grid.Column="0" Classes="nav-indicator" />
+                        <PathIcon Grid.Column="1" Width="15" Height="15" Margin="0,0,10,0" VerticalAlignment="Center"
+                                  Foreground="#EC4899"
+                                  Data="M12,21.35 L10.55,20.03 C5.4,15.36 2,12.28 2,8.5 C2,5.42 4.42,3 7.5,3 C9.24,3 10.91,3.81 12,5.09 C13.09,3.81 14.76,3 16.5,3 C19.58,3 22,5.42 22,8.5 C22,12.28 18.6,15.36 13.45,20.04 L12,21.35 Z" />
+                        <TextBlock Grid.Column="2" Text="Donate" VerticalAlignment="Center" FontSize="13" FontWeight="Medium" />
+                    </Grid>
+                </Button>
+
+                <Border CornerRadius="9"
+                        Padding="12,9"
+                        Background="{DynamicResource AppStatusCardBrush}"
+                        BorderBrush="{DynamicResource AppCardBorderBrush}"
+                        BorderThickness="1">
+                    <StackPanel Spacing="3">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="7" Height="7" Fill="#22C55E" VerticalAlignment="Center" />
+                            <TextBlock Text="System Tray Active" FontSize="11.5" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding StatusText}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                   TextWrapping="Wrap"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <TextBlock Text="{Binding StatusText}"
-                               FontSize="11"
-                               Foreground="{DynamicResource AppMutedTextBrush}"
-                               TextWrapping="Wrap"
-                               MaxLines="2"
-                               TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-            </Border>
+                </Border>
+            </StackPanel>
 
             <!-- Navigation Buttons -->
             <StackPanel Spacing="3">
@@ -573,11 +586,20 @@
                             </Grid>
                         </Border>
 
-                        <TextBlock Text="AnAspect FolderUp — Dynamic Desktop Folders by AnAspect"
-                                   FontSize="11.5"
-                                   Foreground="{DynamicResource AppMutedTextBrush}"
-                                   HorizontalAlignment="Center"
-                                   Margin="0,6,0,4" />
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="10"
+                                    Margin="0,6,0,4">
+                            <TextBlock Text="AnAspect FolderUp — Dynamic Desktop Folders by AnAspect"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       VerticalAlignment="Center" />
+                            <Button Classes="soft-btn"
+                                    Content="Donate ♥"
+                                    Padding="10,4"
+                                    FontSize="11.5"
+                                    Command="{Binding OpenDonateTabCommand}" />
+                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -614,6 +636,68 @@
                                  Padding="6" />
                     </Border>
                 </DockPanel>
+
+                <!-- TAB 4: Donate -->
+                <ScrollViewer Grid.Row="1" IsVisible="{Binding IsDonateTab}">
+                    <StackPanel Spacing="16">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Support AnAspect FolderUp" FontSize="24" FontWeight="SemiBold" />
+                            <TextBlock Text="FolderUp is free and open-source. Scan a QR code or copy an address below if you'd like to support development."
+                                       FontSize="12.5"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ItemsControl ItemsSource="{Binding DonationOptions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DonationOptionViewModel">
+                                    <Border Classes="card" Margin="0,0,0,10">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+                                            <Border Grid.Column="0"
+                                                    Background="White"
+                                                    CornerRadius="10"
+                                                    Padding="8"
+                                                    VerticalAlignment="Center">
+                                                <Image Source="{Binding QrBitmap}"
+                                                       Width="124"
+                                                       Height="124"
+                                                       Stretch="Uniform" />
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding AssetName}" FontSize="17" FontWeight="SemiBold" />
+                                                    <Border CornerRadius="999"
+                                                            Padding="8,2"
+                                                            Background="{DynamicResource AppNavActiveBrush}"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Symbol}" FontSize="11.5" FontWeight="SemiBold" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Network, StringFormat='Network: {0}'}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource AppMutedTextBrush}" />
+                                                <SelectableTextBlock Text="{Binding Address}"
+                                                                     FontFamily="Consolas"
+                                                                     FontSize="12"
+                                                                     TextWrapping="Wrap"
+                                                                     Margin="0,2,0,0" />
+                                            </StackPanel>
+
+                                            <Button Grid.Column="2"
+                                                    Classes="primary-btn"
+                                                    Content="{Binding CopyButtonText}"
+                                                    VerticalAlignment="Center"
+                                                    MinWidth="118"
+                                                    HorizontalContentAlignment="Center"
+                                                    Click="OnCopyDonationAddressClick" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Border>
     </Grid>
