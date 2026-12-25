@@ -32,8 +32,6 @@ public partial class PopupOverlayWindow : Window
     private const double DragThresholdPx = 8.0;
     private const double DragOutExitMarginPx = 12.0;
 
-    private static readonly IBrush DropHighlightBrush = new SolidColorBrush(Color.Parse("#CC9B72FF"));
-
     private readonly PopupViewModel _viewModel = new();
     private readonly PopupBackdropWindow _backdropWindow = new();
     private readonly ScaleTransform _contentScale = new(1, 1);
@@ -58,14 +56,14 @@ public partial class PopupOverlayWindow : Window
     private bool _allowClose;
 
     // Two-stage drag state:
-    // Stage 1 (_isInternalReordering): pure Avalonia pointer tracking inside popup bounds.
+    // Stage 1 (_isInternalReordering): floating ghost tile follows pointer while items live-shift to open/close gaps.
     // Stage 2 (_isOsDragging): native Windows OLE DoDragDropAsync once pointer leaves popup bounds.
     private Point? _dragStartPoint;
+    private Point _dragPointerOffset;
     private PointerPressedEventArgs? _dragStartEventArgs;
     private PopupItemViewModel? _dragCandidateItem;
-    private Button? _dragSourceTile;
-    private Button? _hoveredTargetTile;
-    private PopupItemViewModel? _hoveredTargetItem;
+    private int _dragInitialIndex = -1;
+    private bool _orderChangedDuringDrag;
     private bool _isInternalReordering;
     private bool _isOsDragging;
     private bool _suppressNextClick;
@@ -106,7 +104,7 @@ public partial class PopupOverlayWindow : Window
     public PopupViewModel ViewModel => _viewModel;
 
     public Func<string, Task>? RefreshRequested { get; set; }
-    public Func<string, string, string, IReadOnlyList<string>, Task>? ReorderRequested { get; set; }
+    public Func<string, IReadOnlyList<string>, Task>? OrderSavedRequested { get; set; }
     public Func<string, IReadOnlyList<string>, Task>? ExternalFilesDropped { get; set; }
     public Func<string, Task>? ItemDraggedOut { get; set; }
 
@@ -377,9 +375,11 @@ public partial class PopupOverlayWindow : Window
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             _dragStartPoint = e.GetPosition(this);
+            _dragPointerOffset = e.GetPosition(button);
             _dragStartEventArgs = e;
             _dragCandidateItem = item;
-            _dragSourceTile = button;
+            _dragInitialIndex = _viewModel.Items.IndexOf(item);
+            _orderChangedDuringDrag = false;
             _suppressNextClick = false;
         }
     }
@@ -420,14 +420,20 @@ public partial class PopupOverlayWindow : Window
                 return;
             }
 
-            // Enter Stage 1: pure in-popup drag reordering (no Windows OLE interference).
+            // Enter Stage 1: hide original tile into a soft placeholder slot & show floating ghost tile.
             _isInternalReordering = true;
             _suppressNextClick = true;
-            if (_dragSourceTile is not null)
-            {
-                _dragSourceTile.Opacity = 0.45;
-            }
+            _dragCandidateItem.IsBeingDragged = true;
+
+            DragGhostImage.Source = _dragCandidateItem.IconBitmap;
+            DragGhostLabel.Text = _dragCandidateItem.DisplayName;
+            DragGhostCard.IsVisible = true;
         }
+
+        // Move floating ghost tile smoothly with the mouse pointer.
+        Point ghostLayerPos = e.GetPosition(DragGhostLayer);
+        Canvas.SetLeft(DragGhostCard, ghostLayerPos.X - _dragPointerOffset.X);
+        Canvas.SetTop(DragGhostCard, ghostLayerPos.Y - _dragPointerOffset.Y);
 
         // Check if pointer exited the popup bounds -> escalate to Stage 2: native OS drag-out!
         bool exitedPopup =
@@ -442,24 +448,17 @@ public partial class PopupOverlayWindow : Window
             return;
         }
 
-        // Stage 1: hit-test tile under pointer and highlight drop target.
-        Button? targetTile = FindTileUnderPointer(pos);
-        PopupItemViewModel? targetItem = targetTile?.DataContext as PopupItemViewModel;
-
-        if (targetTile == _dragSourceTile)
+        // Stage 1: live-shift items so a gap opens under the ghost and closes behind it!
+        Button? hoveredTile = FindTileUnderPointer(pos);
+        if (hoveredTile?.DataContext is PopupItemViewModel targetItem &&
+            !ReferenceEquals(targetItem, _dragCandidateItem))
         {
-            targetTile = null;
-            targetItem = null;
-        }
-
-        if (_hoveredTargetTile != targetTile)
-        {
-            _hoveredTargetTile?.ClearValue(BorderBrushProperty);
-            _hoveredTargetTile = targetTile;
-            _hoveredTargetItem = targetItem;
-            if (_hoveredTargetTile is not null)
+            int fromIndex = _viewModel.Items.IndexOf(_dragCandidateItem);
+            int toIndex = _viewModel.Items.IndexOf(targetItem);
+            if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex)
             {
-                _hoveredTargetTile.BorderBrush = DropHighlightBrush;
+                _viewModel.Items.Move(fromIndex, toIndex);
+                _orderChangedDuringDrag = true;
             }
         }
     }
@@ -478,30 +477,31 @@ public partial class PopupOverlayWindow : Window
 
     private async Task FinishInternalReorderAsync()
     {
+        bool changed = _orderChangedDuringDrag;
+        int initialIndex = _dragInitialIndex;
         PopupItemViewModel? draggedItem = _dragCandidateItem;
-        PopupItemViewModel? targetItem = _hoveredTargetItem;
 
         ResetDragState();
 
-        if (draggedItem is null ||
-            targetItem is null ||
-            string.Equals(draggedItem.FullPath, targetItem.FullPath, StringComparison.OrdinalIgnoreCase))
+        if (!changed || draggedItem is null)
         {
             return;
         }
 
-        var currentNames = _viewModel.Items
-            .Select(i => Path.GetFileName(i.FullPath))
-            .Where(n => !string.IsNullOrEmpty(n))
-            .ToList();
-
-        ReorderItemsInPlace(draggedItem.FullPath, targetItem.FullPath);
-
-        if (ReorderRequested is not null)
+        int finalIndex = _viewModel.Items.IndexOf(draggedItem);
+        if (finalIndex == initialIndex)
         {
-            string draggedName = Path.GetFileName(draggedItem.FullPath);
-            string targetName = Path.GetFileName(targetItem.FullPath);
-            await ReorderRequested(_viewModel.FolderId, draggedName, targetName, currentNames);
+            return;
+        }
+
+        if (OrderSavedRequested is not null)
+        {
+            var orderedNames = _viewModel.Items
+                .Select(i => Path.GetFileName(i.FullPath))
+                .Where(n => !string.IsNullOrEmpty(n))
+                .ToList();
+
+            await OrderSavedRequested(_viewModel.FolderId, orderedNames);
         }
     }
 
@@ -577,48 +577,20 @@ public partial class PopupOverlayWindow : Window
 
     private void ResetDragState()
     {
-        if (_dragSourceTile is not null)
+        if (_dragCandidateItem is not null)
         {
-            _dragSourceTile.ClearValue(OpacityProperty);
+            _dragCandidateItem.IsBeingDragged = false;
         }
 
-        if (_hoveredTargetTile is not null)
-        {
-            _hoveredTargetTile.ClearValue(BorderBrushProperty);
-        }
+        DragGhostCard.IsVisible = false;
+        DragGhostImage.Source = null;
 
         _dragStartPoint = null;
         _dragStartEventArgs = null;
         _dragCandidateItem = null;
-        _dragSourceTile = null;
-        _hoveredTargetTile = null;
-        _hoveredTargetItem = null;
+        _dragInitialIndex = -1;
+        _orderChangedDuringDrag = false;
         _isInternalReordering = false;
-    }
-
-    private void ReorderItemsInPlace(string draggedPath, string targetPath)
-    {
-        int fromIndex = -1;
-        int toIndex = -1;
-
-        for (int i = 0; i < _viewModel.Items.Count; i++)
-        {
-            string p = _viewModel.Items[i].FullPath;
-            if (fromIndex < 0 && string.Equals(p, draggedPath, StringComparison.OrdinalIgnoreCase))
-            {
-                fromIndex = i;
-            }
-
-            if (toIndex < 0 && string.Equals(p, targetPath, StringComparison.OrdinalIgnoreCase))
-            {
-                toIndex = i;
-            }
-        }
-
-        if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex)
-        {
-            _viewModel.Items.Move(fromIndex, toIndex);
-        }
     }
 
     private void OnCardDragOver(object? sender, DragEventArgs e)

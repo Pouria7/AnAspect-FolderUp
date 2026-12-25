@@ -763,7 +763,7 @@ public partial class App : Application
     private PopupOverlayWindow CreatePopupWindow() => new()
     {
         RefreshRequested = RefreshActivePopupAsync,
-        ReorderRequested = ReorderPopupItemAsync,
+        OrderSavedRequested = SavePopupOrderAsync,
         ExternalFilesDropped = DropFilesIntoPopupAsync,
         ItemDraggedOut = HandlePopupItemDraggedOutAsync
     };
@@ -774,11 +774,7 @@ public partial class App : Application
         await ReloadPopupInPlaceAsync(folderId);
     }
 
-    private async Task ReorderPopupItemAsync(
-        string folderId,
-        string draggedFileName,
-        string targetFileName,
-        IReadOnlyList<string> currentNames)
+    private async Task SavePopupOrderAsync(string folderId, IReadOnlyList<string> orderedFileNames)
     {
         if (_managedFolderService is null)
         {
@@ -787,19 +783,16 @@ public partial class App : Application
 
         AppConfig config = await _configStore.LoadAsync();
         bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
-        bool reordered = await _managedFolderService.ReorderItemAsync(
+        bool saved = await _managedFolderService.SaveCustomOrderAsync(
             folderId,
-            draggedFileName,
-            targetFileName,
-            currentNames,
+            orderedFileNames,
             _pluginRegistry.IconRenderers,
             isDark);
 
-        if (reordered)
+        if (saved)
         {
-            await ReloadPopupInPlaceAsync(folderId);
             Dispatcher.UIThread.Post(() =>
-                _mainViewModel.RecordInfo($"Reordered '{draggedFileName}' → '{targetFileName}' in '{folderId}'."));
+                _mainViewModel.RecordInfo($"Saved custom item order for '{folderId}'."));
         }
     }
 

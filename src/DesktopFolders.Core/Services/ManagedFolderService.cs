@@ -241,6 +241,44 @@ public sealed class ManagedFolderService
         return cleaned.Trim();
     }
 
+    public async Task<bool> SaveCustomOrderAsync(
+        string folderId,
+        IReadOnlyList<string> orderedVisibleNames,
+        IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
+        bool isDarkTheme = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderId);
+        ArgumentNullException.ThrowIfNull(orderedVisibleNames);
+
+        AppConfig config = await _configStore.LoadAsync(cancellationToken).ConfigureAwait(false);
+        ManagedFolder? folder = config.Folders.FirstOrDefault(
+            f => string.Equals(f.Id, folderId, StringComparison.OrdinalIgnoreCase));
+
+        if (folder is null)
+        {
+            return false;
+        }
+
+        var updatedOrder = orderedVisibleNames
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (string existing in folder.CustomItemOrder)
+        {
+            if (!updatedOrder.Contains(existing, StringComparer.OrdinalIgnoreCase))
+            {
+                updatedOrder.Add(existing);
+            }
+        }
+
+        folder.CustomItemOrder = updatedOrder;
+        _iconService.RefreshIcon(folder, config.Settings, pluginRenderers, isDarkTheme);
+        await _configStore.SaveAsync(config, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     public async Task<bool> ReorderItemAsync(
         string folderId,
         string draggedFileName,

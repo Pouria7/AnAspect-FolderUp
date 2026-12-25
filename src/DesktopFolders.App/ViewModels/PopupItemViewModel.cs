@@ -26,6 +26,12 @@ public sealed partial class PopupItemViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private double _iconOpacity;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TileContentOpacity))]
+    private bool _isBeingDragged;
+
+    public double TileContentOpacity => IsBeingDragged ? 0.0 : 1.0;
+
     partial void OnIconBitmapChanged(Bitmap? value)
     {
         IconOpacity = value is null ? 0.0 : 1.0;
