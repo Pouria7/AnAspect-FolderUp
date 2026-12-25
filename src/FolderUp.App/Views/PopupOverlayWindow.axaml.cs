@@ -34,6 +34,12 @@ public partial class PopupOverlayWindow : Window
     private const double DragThresholdPx = 8.0;
     private const double DragOutExitMarginPx = 12.0;
 
+    private static readonly IReadOnlyList<WindowTransparencyLevel> TransparentHint =
+        [WindowTransparencyLevel.Transparent];
+
+    private static readonly IReadOnlyList<WindowTransparencyLevel> AcrylicHint =
+        [WindowTransparencyLevel.AcrylicBlur];
+
     private readonly PopupViewModel _viewModel = new();
     private readonly PopupBackdropWindow _backdropWindow = new();
     private readonly ScaleTransform _contentScale = new(1, 1);
@@ -163,6 +169,7 @@ public partial class PopupOverlayWindow : Window
         UpdateTargetPosition(metrics.CardWidth, estimatedHeight);
 
         int startOffsetPx = (int)Math.Round(16.0 * _activeScaling);
+        SetBackdropMode(acrylicEnabled: false);
         ApplyWindowFrame(opacity: 0.0, scale: MinScale, pixelY: _targetPixelY + startOffsetPx);
 
         // Show invisible click-catcher backdrop FIRST and underneath the popup window.
@@ -173,7 +180,6 @@ public partial class PopupOverlayWindow : Window
             Show(_backdropWindow);
         }
 
-        ApplyNativeRoundedCorners();
         Activate();
         PopupCard.Focus();
 
@@ -274,7 +280,10 @@ public partial class PopupOverlayWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        ApplyNativeRoundedCorners();
+        if (_animationMode == AnimationMode.None && IsVisible)
+        {
+            ApplyNativeRoundedCorners();
+        }
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -316,6 +325,21 @@ public partial class PopupOverlayWindow : Window
             new PixelPoint(_lastScreenBounds.X, _lastScreenBounds.Y),
             _lastScreenBounds.Width / _activeScaling,
             _lastScreenBounds.Height / _activeScaling);
+    }
+
+    private void SetBackdropMode(bool acrylicEnabled)
+    {
+        if (acrylicEnabled)
+        {
+            PopupCard.CornerRadius = new CornerRadius(0);
+            TransparencyLevelHint = AcrylicHint;
+            ApplyNativeRoundedCorners();
+        }
+        else
+        {
+            TransparencyLevelHint = TransparentHint;
+            PopupCard.CornerRadius = new CornerRadius(12);
+        }
     }
 
     private void ApplyNativeRoundedCorners()
@@ -736,6 +760,7 @@ public partial class PopupOverlayWindow : Window
     {
         _animationMode = AnimationMode.Opening;
         _isClosingAnimated = false;
+        SetBackdropMode(acrylicEnabled: false);
         _animStartOpacity = 0.0;
         _animStartScale = MinScale;
         _animStartPixelY = _targetPixelY + (int)Math.Round(16.0 * _activeScaling);
@@ -751,6 +776,9 @@ public partial class PopupOverlayWindow : Window
         PopupCard.IsHitTestVisible = false;
         _backdropWindow.Hide();
         CancelIconLoading();
+
+        // Switch off DWM Acrylic before shrinking so the full-size blur box doesn't linger.
+        SetBackdropMode(acrylicEnabled: false);
 
         _animStartOpacity = Opacity;
         _animStartScale = _contentScale.ScaleX;
@@ -778,6 +806,7 @@ public partial class PopupOverlayWindow : Window
             {
                 ApplyWindowFrame(1.0, 1.0, _targetPixelY);
                 StopAnimation();
+                SetBackdropMode(acrylicEnabled: true);
             }
         }
         else if (_animationMode == AnimationMode.Closing)
