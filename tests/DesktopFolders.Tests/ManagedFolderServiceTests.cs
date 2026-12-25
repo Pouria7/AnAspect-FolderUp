@@ -105,5 +105,6 @@ public sealed class ManagedFolderServiceTests : IDisposable
     {
         public int Count { get; private set; }
         public void NotifyItemUpdated(string path) => Count++;
+        public void SoftRefreshDesktopIconCache() { }
     }
 }

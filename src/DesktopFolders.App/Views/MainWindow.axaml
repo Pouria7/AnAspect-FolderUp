@@ -539,6 +539,24 @@
                         </Border>
 
                         <Border Classes="card">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Desktop Icon Cache" FontWeight="Medium" />
+                                    <TextBlock Text="Soft-resets the Windows shell icon cache and refreshes all FolderUp icons without restarting Explorer."
+                                               FontSize="11.5"
+                                               Foreground="{DynamicResource AppMutedTextBrush}"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1"
+                                        Classes="soft-btn"
+                                        Content="{Binding ResetIconCacheButtonText}"
+                                        IsEnabled="{Binding !IsResettingIconCache}"
+                                        Command="{Binding ResetIconCacheCommand}"
+                                        VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+
+                        <Border Classes="card">
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Safety — Restore All Folders" FontWeight="Medium" />

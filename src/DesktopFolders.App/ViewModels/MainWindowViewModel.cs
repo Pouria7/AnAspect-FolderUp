@@ -53,7 +53,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ScanButtonText))]
     private bool _isScanning;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ResetIconCacheButtonText))]
+    private bool _isResettingIconCache;
+
     public string ScanButtonText => IsScanning ? "Scanning..." : "Scan Desktop";
+    public string ResetIconCacheButtonText => IsResettingIconCache ? "Resetting..." : "Reset Icon Cache";
 
     [ObservableProperty]
     private AppThemeMode _selectedThemeMode = AppThemeMode.System;
@@ -95,6 +100,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public Func<AppSettings, Task>? SaveSettingsHandler { get; set; }
     public Func<bool, Task>? ToggleStartupHandler { get; set; }
     public Func<Task>? ScanDesktopHandler { get; set; }
+    public Func<Task>? ResetIconCacheHandler { get; set; }
 
     public void LoadFromConfig(AppConfig config, bool isStartupEnabled)
     {
@@ -326,6 +332,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (item is not null && RecreateShortcutHandler is not null)
         {
             await RecreateShortcutHandler(item.Id);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ResetIconCacheAsync()
+    {
+        if (ResetIconCacheHandler is not null)
+        {
+            await ResetIconCacheHandler();
         }
     }
 

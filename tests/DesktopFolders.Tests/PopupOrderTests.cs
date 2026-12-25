@@ -100,5 +100,6 @@ public sealed class PopupOrderTests : IDisposable
     private sealed class NoOpNotificationService : IShellNotificationService
     {
         public void NotifyItemUpdated(string path) { }
+        public void SoftRefreshDesktopIconCache() { }
     }
 }

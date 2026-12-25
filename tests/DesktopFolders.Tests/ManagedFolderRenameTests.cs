@@ -83,5 +83,6 @@ public sealed class ManagedFolderRenameTests : IDisposable
     private sealed class NoOpNotificationService : IShellNotificationService
     {
         public void NotifyItemUpdated(string path) { }
+        public void SoftRefreshDesktopIconCache() { }
     }
 }

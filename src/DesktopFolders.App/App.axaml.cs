@@ -32,6 +32,7 @@ public partial class App : Application
     private readonly RegistryStartupService _startupService = new();
 
     private ShellIconExtractor? _iconExtractor;
+    private ShellNotificationService? _notificationService;
     private ManagedFolderService? _managedFolderService;
     private PluginRegistry _pluginRegistry = PluginRegistry.Empty;
     private PopupOverlayWindow? _popupWindow;
@@ -69,15 +70,15 @@ public partial class App : Application
         var visibilityService = new FolderVisibilityService();
         var shortcutService = new ShellShortcutService();
         _iconExtractor = new ShellIconExtractor();
-        var notificationService = new ShellNotificationService();
-        var dynamicIconService = new DynamicIconService(_iconExtractor, shortcutService, notificationService);
+        _notificationService = new ShellNotificationService();
+        var dynamicIconService = new DynamicIconService(_iconExtractor, shortcutService, _notificationService);
 
         _managedFolderService = new ManagedFolderService(
             _configStore,
             visibilityService,
             shortcutService,
             dynamicIconService,
-            notificationService);
+            _notificationService);
         _managedFolderService.ShortcutIntentionallyDeleted += (_, path) =>
             _shortcutWatcher.SuppressPathBriefly(path);
 
@@ -122,6 +123,7 @@ public partial class App : Application
         _mainViewModel.SaveSettingsHandler = SaveSettingsAsync;
         _mainViewModel.ToggleStartupHandler = ToggleStartupAsync;
         _mainViewModel.ScanDesktopHandler = ScanDesktopAndRefreshAsync;
+        _mainViewModel.ResetIconCacheHandler = ResetDesktopIconCacheAsync;
     }
 
     private async Task LoadConfigSummaryAsync()
@@ -145,6 +147,64 @@ public partial class App : Application
         {
             Dispatcher.UIThread.Post(() =>
                 _mainViewModel.RecordInfo($"Failed to load config: {ex.Message}"));
+        }
+    }
+
+    private async Task ResetDesktopIconCacheAsync()
+    {
+        if (_notificationService is null)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            _mainViewModel.IsResettingIconCache = true;
+            _mainViewModel.StatusText = "Resetting desktop icon cache...";
+        });
+
+        try
+        {
+            await Task.Run(() => _notificationService.SoftRefreshDesktopIconCache());
+
+            int refreshed = 0;
+            if (_managedFolderService is not null)
+            {
+                AppConfig config = await _configStore.LoadAsync();
+                bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+                foreach (ManagedFolder folder in config.Folders.Where(f => f.Status == ManagedFolderStatus.Active))
+                {
+                    if (await _managedFolderService.RefreshFolderIconAsync(
+                            folder.Id,
+                            _pluginRegistry.IconRenderers,
+                            isDark,
+                            forceRefresh: true))
+                    {
+                        refreshed++;
+                    }
+                }
+            }
+
+            await RefreshUiStateAsync();
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = refreshed > 0
+                    ? $"Icon cache reset ({refreshed} folder icon(s) refreshed)"
+                    : "Desktop icon cache reset";
+                _mainViewModel.RecordInfo(_mainViewModel.StatusText);
+            });
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                _mainViewModel.StatusText = "Icon cache reset failed";
+                _mainViewModel.RecordInfo($"Icon cache reset error: {ex.Message}");
+            });
+        }
+        finally
+        {
+            Dispatcher.UIThread.Post(() => _mainViewModel.IsResettingIconCache = false);
         }
     }
 

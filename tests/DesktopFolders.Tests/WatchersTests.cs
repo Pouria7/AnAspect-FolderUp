@@ -169,5 +169,6 @@ public sealed class WatchersTests : IDisposable
     private sealed class NoOpNotificationService : IShellNotificationService
     {
         public void NotifyItemUpdated(string path) { }
+        public void SoftRefreshDesktopIconCache() { }
     }
 }
