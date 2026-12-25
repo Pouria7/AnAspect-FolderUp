@@ -56,8 +56,13 @@ Instead, it uses a safe, native-friendly architecture:
   - Configurable popup icon size (`Small` / `Medium` / `Large`) and max visible items (`4–36`).
   - **Start with Windows** toggle via per-user `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`--minimized`, no Administrator required).
   - Soft **Reset Icon Cache** button (`ie4uinit.exe -show` + `SHChangeNotify`) without restarting `explorer.exe`.
+- **Taskbar Groups (Built-in Plugin):**
+  - Create virtual app groups directly from the **Taskbar** sidebar tab — no Desktop folder required.
+  - Add apps from a searchable **Installed Apps & Games** picker (Start Menu shortcuts + Windows 10/11 `shell:AppsFolder` Store/UWP apps) or **Browse** any `.exe`, file, or folder (non-destructive shortcuts).
+  - One-click **Pin to Taskbar** helper window with per-group `AppUserModelID` and adaptive `.ico` so clicking the pinned Taskbar icon opens the exact same Acrylic popup.
+  - Enabled by default and toggleable in **Settings → Plugins**.
 - **Plugin-Ready Architecture:**
-  - Clean `FolderUp.Abstractions` contracts (`IIconLayoutRenderer`, `IPopupItemAction`, `IPopupThemeProvider`) with a collectible `AssemblyLoadContext` loader scanning `%LocalAppData%\AnAspectFolderUp\plugins`.
+  - Clean `FolderUp.Abstractions` contracts (`INavigationPlugin`, `IIconLayoutRenderer`, `IPopupItemAction`, `IPopupThemeProvider`) with a collectible `AssemblyLoadContext` loader scanning `%LocalAppData%\AnAspectFolderUp\plugins`.
 
 ---
 
@@ -85,12 +90,13 @@ Pre-built **Self-Contained ReadyToRun** packages (no .NET installation required)
 ```text
 FolderUp.slnx
 ├── src/
-│   ├── FolderUp.Abstractions   # Plugin contracts (icons, popup actions, themes)
-│   ├── FolderUp.Core           # Models, atomic ConfigStore, IPC, SkiaSharp icons, watchers
-│   ├── FolderUp.Win32          # Isolated Win32 P/Invoke & COM (IShellLinkW, IShellItemImageFactory, DWM, Registry)
-│   └── FolderUp.App            # Avalonia 12 Fluent UI, System Tray host, Acrylic popup & Settings app
+│   ├── FolderUp.Abstractions    # Plugin contracts (navigation, icons, popup actions, themes)
+│   ├── FolderUp.Core            # Models, atomic ConfigStore, IPC, SkiaSharp icons, watchers
+│   ├── FolderUp.Plugins.Taskbar # Built-in Taskbar Groups plugin (virtual groups & taskbar pinning)
+│   ├── FolderUp.Win32           # Isolated Win32 P/Invoke & COM (IShellLinkW, IPropertyStore, IShellItemImageFactory, DWM, Registry)
+│   └── FolderUp.App             # Avalonia 12 Fluent UI, System Tray host, Acrylic popup & Settings app
 └── tests/
-    └── FolderUp.Tests          # xUnit unit & integration tests
+    └── FolderUp.Tests           # xUnit unit & integration tests
 ```
 
 ## Build from Source
