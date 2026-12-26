@@ -184,8 +184,7 @@
                                         ToolTip.Tip="{Binding DisplayName}"
                                         Click="OnItemButtonClick"
                                         Loaded="OnTileLoaded"
-                                        Unloaded="OnTileUnloaded"
-                                        ContextRequested="OnItemContextRequested">
+                                        Unloaded="OnTileUnloaded">
                                     <StackPanel Spacing="6"
                                                 HorizontalAlignment="Center"
                                                 Opacity="{Binding TileContentOpacity}"

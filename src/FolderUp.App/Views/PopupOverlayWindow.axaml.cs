@@ -47,7 +47,6 @@ public partial class PopupOverlayWindow : Window
     private readonly Stopwatch _animationStopwatch = new();
 
     private CancellationTokenSource? _iconLoadCts;
-    private IReadOnlyList<IPopupItemAction> _pluginActions = [];
     private AnimationMode _animationMode = AnimationMode.None;
     private ScreenRect _lastScreenBounds = new(0, 0, 1920, 1080);
     private ScreenRect _lastWorkingArea = new(0, 0, 1920, 1040);
@@ -136,7 +135,7 @@ public partial class PopupOverlayWindow : Window
         StopAnimation();
         CancelIconLoading();
         ResetDragState();
-        _pluginActions = pluginActions ?? [];
+        _ = pluginActions;
         _isOpening = true;
         _isClosingAnimated = false;
         PopupCard.IsHitTestVisible = true;
@@ -717,54 +716,6 @@ public partial class PopupOverlayWindow : Window
         {
             // Ignore explorer launch errors.
         }
-    }
-
-    private void OnItemContextRequested(object? sender, ContextRequestedEventArgs e)
-    {
-        if (sender is not Control control || control.DataContext is not PopupItemViewModel item)
-        {
-            return;
-        }
-
-        var context = new PopupItemContext(_viewModel.FolderId, item.FullPath, item.DisplayName, item.IsDirectory);
-        var menu = new ContextMenu();
-
-        var openItem = new MenuItem { Header = "Open" };
-        openItem.Click += (_, _) =>
-        {
-            string path = item.FullPath;
-            Dismiss();
-            ShellItemLauncher.OpenItem(path);
-        };
-        menu.Items.Add(openItem);
-
-        foreach (IPopupItemAction action in _pluginActions)
-        {
-            if (!action.CanExecute(context))
-            {
-                continue;
-            }
-
-            IPopupItemAction captured = action;
-            var menuItem = new MenuItem { Header = captured.DisplayName };
-            menuItem.Click += async (_, _) =>
-            {
-                Dismiss();
-                try
-                {
-                    await captured.ExecuteAsync(context);
-                }
-                catch
-                {
-                    // Isolate plugin action errors from the host.
-                }
-            };
-            menu.Items.Add(menuItem);
-        }
-
-        control.ContextMenu = menu;
-        menu.Open(control);
-        e.Handled = true;
     }
 
     private void BeginOpenAnimation()
