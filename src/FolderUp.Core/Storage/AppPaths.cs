@@ -17,6 +17,7 @@ public static class AppPaths
     public static string LogsDirectory => Path.Combine(BaseDirectory, "logs");
     public static string TaskbarGroupsDirectory => Path.Combine(BaseDirectory, "taskbar");
     public static string TaskbarShortcutsDirectory => Path.Combine(BaseDirectory, "taskbar-shortcuts");
+    public static string TaskbarPinnedIconsDirectory => Path.Combine(BaseDirectory, "pinned-icons");
     public static string TaskbarGroupsConfigPath => Path.Combine(BaseDirectory, "taskbar-groups.json");
 
     public static void EnsureDirectoriesExist()
@@ -27,5 +28,6 @@ public static class AppPaths
         Directory.CreateDirectory(LogsDirectory);
         Directory.CreateDirectory(TaskbarGroupsDirectory);
         Directory.CreateDirectory(TaskbarShortcutsDirectory);
+        Directory.CreateDirectory(TaskbarPinnedIconsDirectory);
     }
 }

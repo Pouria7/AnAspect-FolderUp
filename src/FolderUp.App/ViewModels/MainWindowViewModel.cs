@@ -1,19 +1,33 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FolderUp.Abstractions.Icons;
+using FolderUp.Core.Icons;
 using FolderUp.Core.Ipc;
 using FolderUp.Core.Models;
 using FolderUp.Core.Services.Platform;
 using FolderUp.Core.Storage;
+using FolderUp.Plugins.SplitIcons;
 using FolderUp.Plugins.Taskbar;
 
 namespace FolderUp.App.ViewModels;
+
+public sealed record IconLayoutOption(string Id, string DisplayName)
+{
+    public override string ToString() => DisplayName;
+}
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
     private bool _suppressSettingsSave;
     private IReadOnlyList<InstalledAppInfo> _allInstalledApps = [];
     private readonly TaskbarPlugin _taskbarPlugin = new();
+    private readonly SplitIconsPlugin _splitIconsPlugin = new();
+
+    public MainWindowViewModel()
+    {
+        SetAvailableIconLayouts([new AdaptiveIconLayoutRenderer()]);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFoldersTab))]
@@ -73,6 +87,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private PopupIconSize _selectedIconSize = PopupIconSize.Medium;
 
     [ObservableProperty]
+    private IconLayoutOption? _selectedIconLayout;
+
+    [ObservableProperty]
     private int _maxVisibleItems = 12;
 
     [ObservableProperty]
@@ -80,6 +97,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isTaskbarPluginEnabled = true;
+
+    [ObservableProperty]
+    private bool _isSplitIconsPluginEnabled;
 
     [ObservableProperty]
     private int _taskbarGroupCount;
@@ -117,6 +137,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public string TaskbarPluginNavTitle => _taskbarPlugin.NavTitle;
     public string TaskbarPluginIconPath => _taskbarPlugin.IconPathData;
 
+    public string SplitIconsPluginName => _splitIconsPlugin.Name;
+    public string SplitIconsPluginVersion => $"v{_splitIconsPlugin.Version} · Built-in by {_splitIconsPlugin.Author}";
+    public string SplitIconsPluginDescription => _splitIconsPlugin.Description;
+
     public IReadOnlyList<DonationOptionViewModel> DonationOptions { get; } =
     [
         new("Bitcoin", "BTC", "Native SegWit", "bc1qv82vc5tyrxtkqu6qyrfc9743u3wzxngk9f7nk9"),
@@ -129,6 +153,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public IReadOnlyList<PopupIconSize> AvailableIconSizes { get; } =
         [PopupIconSize.Small, PopupIconSize.Medium, PopupIconSize.Large];
+
+    public ObservableCollection<IconLayoutOption> AvailableIconLayouts { get; } = [];
 
     public ObservableCollection<ManagedFolderItemViewModel> ActiveFolders { get; } = [];
     public ObservableCollection<ManagedFolderItemViewModel> OrphanedFolders { get; } = [];
@@ -161,6 +187,38 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public Func<string, Task>? RefreshTaskbarGroupIconHandler { get; set; }
     public Func<bool, Task<IReadOnlyList<InstalledAppInfo>>>? LoadInstalledAppsHandler { get; set; }
 
+    public void SetAvailableIconLayouts(IReadOnlyList<IIconLayoutRenderer> renderers)
+    {
+        ArgumentNullException.ThrowIfNull(renderers);
+
+        string? previousId = SelectedIconLayout?.Id;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        _suppressSettingsSave = true;
+        try
+        {
+            AvailableIconLayouts.Clear();
+            foreach (IIconLayoutRenderer renderer in renderers)
+            {
+                if (renderer is null || string.IsNullOrWhiteSpace(renderer.Id) || !seen.Add(renderer.Id))
+                {
+                    continue;
+                }
+
+                AvailableIconLayouts.Add(new IconLayoutOption(renderer.Id, renderer.DisplayName));
+            }
+
+            SelectedIconLayout = previousId is not null
+                ? AvailableIconLayouts.FirstOrDefault(o => string.Equals(o.Id, previousId, StringComparison.OrdinalIgnoreCase))
+                  ?? AvailableIconLayouts.FirstOrDefault()
+                : AvailableIconLayouts.FirstOrDefault();
+        }
+        finally
+        {
+            _suppressSettingsSave = false;
+        }
+    }
+
     public void LoadFromConfig(AppConfig config, bool isStartupEnabled)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -170,11 +228,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             SelectedThemeMode = config.Settings.ThemeMode;
             SelectedIconSize = config.Settings.PopupIconSize;
+            SelectedIconLayout = AvailableIconLayouts.FirstOrDefault(
+                o => string.Equals(o.Id, config.Settings.IconLayoutRendererId, StringComparison.OrdinalIgnoreCase))
+                ?? AvailableIconLayouts.FirstOrDefault();
             MaxVisibleItems = Math.Clamp(config.Settings.MaxVisibleItems, 4, 36);
             StartWithWindows = isStartupEnabled;
-            IsTaskbarPluginEnabled = !(config.Settings.DisabledPluginIds?.Contains(
+            IsTaskbarPluginEnabled = config.Settings.IsPluginEnabled(
                 TaskbarPlugin.PluginId,
-                StringComparer.OrdinalIgnoreCase) ?? false);
+                _taskbarPlugin.EnabledByDefault);
+            IsSplitIconsPluginEnabled = config.Settings.IsPluginEnabled(
+                SplitIconsPlugin.PluginId,
+                _splitIconsPlugin.EnabledByDefault);
         }
         finally
         {
@@ -220,10 +284,25 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public AppSettings BuildCurrentSettings()
     {
+        var enabled = new List<string>();
         var disabled = new List<string>();
-        if (!IsTaskbarPluginEnabled)
+
+        if (IsTaskbarPluginEnabled)
+        {
+            enabled.Add(TaskbarPlugin.PluginId);
+        }
+        else
         {
             disabled.Add(TaskbarPlugin.PluginId);
+        }
+
+        if (IsSplitIconsPluginEnabled)
+        {
+            enabled.Add(SplitIconsPlugin.PluginId);
+        }
+        else
+        {
+            disabled.Add(SplitIconsPlugin.PluginId);
         }
 
         return new AppSettings
@@ -232,6 +311,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             PopupIconSize = SelectedIconSize,
             MaxVisibleItems = Math.Clamp(MaxVisibleItems, 4, 36),
             StartWithWindows = StartWithWindows,
+            IconLayoutRendererId = SelectedIconLayout?.Id ?? AdaptiveIconLayoutRenderer.RendererId,
+            EnabledPluginIds = enabled,
             DisabledPluginIds = disabled
         };
     }
@@ -326,6 +407,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    partial void OnSelectedIconLayoutChanged(IconLayoutOption? value)
+    {
+        if (!_suppressSettingsSave && value is not null && SaveSettingsHandler is not null)
+        {
+            _ = SaveSettingsHandler(BuildCurrentSettings());
+        }
+    }
+
     partial void OnMaxVisibleItemsChanged(int value)
     {
         if (!_suppressSettingsSave && SaveSettingsHandler is not null)
@@ -349,6 +438,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
             SelectedNavIndex = 0;
         }
 
+        if (!_suppressSettingsSave && SaveSettingsHandler is not null)
+        {
+            _ = SaveSettingsHandler(BuildCurrentSettings());
+        }
+    }
+
+    partial void OnIsSplitIconsPluginEnabledChanged(bool value)
+    {
         if (!_suppressSettingsSave && SaveSettingsHandler is not null)
         {
             _ = SaveSettingsHandler(BuildCurrentSettings());

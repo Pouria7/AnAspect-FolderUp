@@ -32,9 +32,19 @@ public partial class TaskbarPinWindow : Window
         LoadGroupIcon();
     }
 
+    private string? GetEffectiveIconPath()
+    {
+        if (!string.IsNullOrWhiteSpace(_group.PinnedIconPath) && File.Exists(_group.PinnedIconPath))
+        {
+            return _group.PinnedIconPath;
+        }
+
+        return _group.CurrentIconPath;
+    }
+
     private void LoadGroupIcon()
     {
-        string? iconPath = _group.CurrentIconPath;
+        string? iconPath = GetEffectiveIconPath();
         if (string.IsNullOrWhiteSpace(iconPath) || !File.Exists(iconPath))
         {
             return;
@@ -66,7 +76,7 @@ public partial class TaskbarPinWindow : Window
                 _group.AppUserModelId,
                 relaunchCommand,
                 _group.Name,
-                _group.CurrentIconPath);
+                GetEffectiveIconPath());
         }
     }
 

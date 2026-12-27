@@ -109,6 +109,140 @@ public sealed class TaskbarGroupServiceTests : IDisposable
         Assert.Empty(await service.GetGroupsAsync());
     }
 
+    [Fact]
+    public async Task RefreshGroupIconAsync_WithForceUniqueIconFileName_GeneratesFreshFilenameAndCleansUpPrevious()
+    {
+        string configPath = Path.Combine(_tempRoot, "tb-unique.json");
+        string groupsDir = Path.Combine(_tempRoot, "tb-unique-groups");
+        string shortcutsDir = Path.Combine(_tempRoot, "tb-unique-shortcuts");
+        string iconsDir = Path.Combine(_tempRoot, "tb-unique-icons");
+
+        var shortcuts = new FakeShortcutService();
+        var notifications = new FakeNotificationService();
+        var extractor = new FakeIconExtractor();
+        var iconService = new DynamicIconService(extractor, shortcuts, notifications, iconsDirectory: iconsDir);
+        using var store = new TaskbarGroupStore(configPath);
+        var service = new TaskbarGroupService(store, shortcuts, iconService, groupsDir, shortcutsDir);
+        var settings = new AppSettings();
+
+        TaskbarGroup group = await service.CreateGroupAsync("Work", @"C:\Apps\FolderUp.exe", settings);
+
+        Assert.True(await service.RefreshGroupIconAsync(
+            group.Id,
+            settings,
+            isDarkTheme: true,
+            pluginRenderers: null,
+            forceRefresh: true,
+            forceUniqueIconFileName: true));
+        TaskbarGroup? afterFirst = await service.GetGroupAsync(group.Id);
+        Assert.NotNull(afterFirst);
+        string? firstIconPath = afterFirst.CurrentIconPath;
+        Assert.NotNull(firstIconPath);
+        Assert.True(File.Exists(firstIconPath));
+
+        Assert.True(await service.RefreshGroupIconAsync(
+            group.Id,
+            settings,
+            isDarkTheme: true,
+            pluginRenderers: null,
+            forceRefresh: true,
+            forceUniqueIconFileName: true));
+        TaskbarGroup? afterSecond = await service.GetGroupAsync(group.Id);
+        Assert.NotNull(afterSecond);
+        string? secondIconPath = afterSecond.CurrentIconPath;
+        Assert.NotNull(secondIconPath);
+        Assert.True(File.Exists(secondIconPath));
+
+        Assert.NotEqual(firstIconPath, secondIconPath);
+        Assert.False(File.Exists(firstIconPath));
+    }
+
+    [Fact]
+    public async Task PrepareForPinAsync_CreatesPersistentGuidFolderIconAndBumpsPinRevision()
+    {
+        string configPath = Path.Combine(_tempRoot, "tb-pin.json");
+        string groupsDir = Path.Combine(_tempRoot, "tb-pin-groups");
+        string shortcutsDir = Path.Combine(_tempRoot, "tb-pin-shortcuts");
+        string iconsDir = Path.Combine(_tempRoot, "tb-pin-icons");
+        string pinnedIconsDir = Path.Combine(_tempRoot, "tb-pinned-icons");
+
+        var shortcuts = new FakeShortcutService();
+        var notifications = new FakeNotificationService();
+        var extractor = new FakeIconExtractor();
+        var iconService = new DynamicIconService(extractor, shortcuts, notifications, iconsDirectory: iconsDir);
+        using var store = new TaskbarGroupStore(configPath);
+        var service = new TaskbarGroupService(store, shortcuts, iconService, groupsDir, shortcutsDir, pinnedIconsDir);
+        var settings = new AppSettings();
+
+        TaskbarGroup created = await service.CreateGroupAsync("Dev", @"C:\Apps\FolderUp.exe", settings);
+        string initialAumid = created.AppUserModelId;
+
+        TaskbarGroup firstPin = await service.PrepareForPinAsync(created.Id, settings);
+        Assert.Equal(1, firstPin.PinRevision);
+        Assert.NotEqual(initialAumid, firstPin.AppUserModelId);
+        Assert.EndsWith(".r1", firstPin.AppUserModelId, StringComparison.Ordinal);
+        Assert.NotNull(firstPin.PinnedIconPath);
+        Assert.True(File.Exists(firstPin.PinnedIconPath));
+        Assert.StartsWith(Path.GetFullPath(pinnedIconsDir), Path.GetFullPath(firstPin.PinnedIconPath), StringComparison.OrdinalIgnoreCase);
+
+        // Subsequent icon refreshes must NOT delete the persistent pinned icon snapshot.
+        await service.RefreshGroupIconAsync(created.Id, settings, forceRefresh: true, forceUniqueIconFileName: true);
+        Assert.True(File.Exists(firstPin.PinnedIconPath));
+
+        // Second re-pin creates a new GUID folder and increments PinRevision.
+        TaskbarGroup secondPin = await service.PrepareForPinAsync(created.Id, settings);
+        Assert.Equal(2, secondPin.PinRevision);
+        Assert.EndsWith(".r2", secondPin.AppUserModelId, StringComparison.Ordinal);
+        Assert.NotNull(secondPin.PinnedIconPath);
+        Assert.True(File.Exists(secondPin.PinnedIconPath));
+        Assert.NotEqual(Path.GetDirectoryName(firstPin.PinnedIconPath), Path.GetDirectoryName(secondPin.PinnedIconPath));
+        Assert.True(File.Exists(firstPin.PinnedIconPath));
+    }
+
+    [Fact]
+    public async Task CleanupUnusedPinnedIconsAsync_DeletesOnlyUnreferencedFoldersAndPreservesPinnedOnes()
+    {
+        string configPath = Path.Combine(_tempRoot, "tb-gc.json");
+        string groupsDir = Path.Combine(_tempRoot, "tb-gc-groups");
+        string shortcutsDir = Path.Combine(_tempRoot, "tb-gc-shortcuts");
+        string iconsDir = Path.Combine(_tempRoot, "tb-gc-icons");
+        string pinnedIconsDir = Path.Combine(_tempRoot, "tb-gc-pinned-icons");
+        string fakeUserPinnedDir = Path.Combine(_tempRoot, "fake-user-pinned");
+        Directory.CreateDirectory(fakeUserPinnedDir);
+
+        var shortcuts = new FakeShortcutService();
+        var notifications = new FakeNotificationService();
+        var extractor = new FakeIconExtractor();
+        var iconService = new DynamicIconService(extractor, shortcuts, notifications, iconsDirectory: iconsDir);
+        using var store = new TaskbarGroupStore(configPath);
+        var service = new TaskbarGroupService(store, shortcuts, iconService, groupsDir, shortcutsDir, pinnedIconsDir);
+        var settings = new AppSettings();
+
+        TaskbarGroup group = await service.CreateGroupAsync("Media", @"C:\Apps\FolderUp.exe", settings);
+
+        // Pin #1 (will be kept because Windows User Pinned\TaskBar shortcut references it)
+        TaskbarGroup pin1 = await service.PrepareForPinAsync(group.Id, settings);
+        string pin1Dir = Path.GetDirectoryName(pin1.PinnedIconPath!)!;
+        string windowsPinnedLnk = Path.Combine(fakeUserPinnedDir, "Media.lnk");
+        await File.WriteAllTextAsync(windowsPinnedLnk, string.Empty);
+        shortcuts.IconPaths[windowsPinnedLnk] = pin1.PinnedIconPath!;
+
+        // Pin #2 (orphan — neither referenced by Windows shortcut nor current PinnedIconPath)
+        TaskbarGroup pin2 = await service.PrepareForPinAsync(group.Id, settings);
+        string pin2Dir = Path.GetDirectoryName(pin2.PinnedIconPath!)!;
+
+        // Pin #3 (active PinnedIconPath on group)
+        TaskbarGroup pin3 = await service.PrepareForPinAsync(group.Id, settings);
+        string pin3Dir = Path.GetDirectoryName(pin3.PinnedIconPath!)!;
+
+        int deleted = await service.CleanupUnusedPinnedIconsAsync(fakeUserPinnedDir, minAge: TimeSpan.Zero);
+
+        Assert.Equal(1, deleted);
+        Assert.True(Directory.Exists(pin1Dir));
+        Assert.False(Directory.Exists(pin2Dir));
+        Assert.True(Directory.Exists(pin3Dir));
+    }
+
     public void Dispose()
     {
         try
@@ -127,6 +261,7 @@ public sealed class TaskbarGroupServiceTests : IDisposable
     private sealed class FakeShortcutService : IShellShortcutService
     {
         public List<ShortcutDescriptor> CreatedDescriptors { get; } = [];
+        public Dictionary<string, string> IconPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public void CreateOrUpdateShortcut(ShortcutDescriptor descriptor)
         {
@@ -137,11 +272,20 @@ public sealed class TaskbarGroupServiceTests : IDisposable
                 Directory.CreateDirectory(dir);
             }
             File.WriteAllText(descriptor.ShortcutPath, descriptor.Arguments ?? string.Empty);
+            if (!string.IsNullOrWhiteSpace(descriptor.IconPath))
+            {
+                IconPaths[descriptor.ShortcutPath] = descriptor.IconPath;
+            }
         }
 
         public void UpdateShortcutIcon(string shortcutPath, string iconPath, int iconIndex = 0)
         {
-            // No-op for test.
+            IconPaths[shortcutPath] = iconPath;
+        }
+
+        public string? GetShortcutIconPath(string shortcutPath)
+        {
+            return IconPaths.TryGetValue(shortcutPath, out string? iconPath) ? iconPath : null;
         }
     }
 

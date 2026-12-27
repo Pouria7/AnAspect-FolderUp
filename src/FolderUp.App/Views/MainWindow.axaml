@@ -518,6 +518,20 @@
                                               SelectedItem="{Binding SelectedIconSize}" />
                                 </Grid>
 
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Folder Icon Style" FontWeight="Medium" />
+                                        <TextBlock Text="Layout used for generated folder icons, including 2-item split-half styles."
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1"
+                                              Width="210"
+                                              ItemsSource="{Binding AvailableIconLayouts}"
+                                              SelectedItem="{Binding SelectedIconLayout}" />
+                                </Grid>
+
                                 <Grid ColumnDefinitions="*,Auto">
                                     <StackPanel Grid.Column="0" Spacing="2">
                                         <TextBlock Text="Max Visible Items" FontWeight="Medium" />
@@ -595,6 +609,34 @@
                                     </StackPanel>
                                     <ToggleSwitch Grid.Column="1"
                                                   IsChecked="{Binding IsTaskbarPluginEnabled}"
+                                                  OnContent="Enabled"
+                                                  OffContent="Disabled"
+                                                  VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Border Height="1" Background="{DynamicResource AppCardBorderBrush}" />
+
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{Binding SplitIconsPluginName}" FontWeight="Medium" />
+                                            <Border CornerRadius="999"
+                                                    Padding="7,1"
+                                                    Background="{DynamicResource AppNavActiveBrush}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="Built-in · Optional" FontSize="10.5" FontWeight="SemiBold" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding SplitIconsPluginVersion}"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}" />
+                                        <TextBlock Text="{Binding SplitIconsPluginDescription}"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1"
+                                                  IsChecked="{Binding IsSplitIconsPluginEnabled}"
                                                   OnContent="Enabled"
                                                   OffContent="Disabled"
                                                   VerticalAlignment="Center" />
@@ -752,7 +794,7 @@
 
                 <!-- TAB 5: Taskbar Groups (Built-in Plugin) -->
                 <Grid Grid.Row="1"
-                      RowDefinitions="Auto,*"
+                      RowDefinitions="Auto,*,Auto"
                       RowSpacing="14"
                       IsVisible="{Binding IsTaskbarTab}">
                     <!-- Header + Create Group Bar -->
@@ -998,6 +1040,18 @@
                             </Grid>
                         </Border>
                     </Grid>
+
+                    <Border Grid.Row="2"
+                            CornerRadius="8"
+                            Padding="12,8"
+                            Background="{DynamicResource AppStatusCardBrush}"
+                            BorderBrush="{DynamicResource AppCardBorderBrush}"
+                            BorderThickness="1">
+                        <TextBlock Text="Tip: Windows caches pinned Taskbar icons. If you change a group's items or icon style and want the Taskbar icon to update, unpin it from the Taskbar and click Pin to Taskbar again."
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                   TextWrapping="Wrap" />
+                    </Border>
                 </Grid>
             </Grid>
         </Border>

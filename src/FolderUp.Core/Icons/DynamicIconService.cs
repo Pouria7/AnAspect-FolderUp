@@ -45,24 +45,33 @@ public sealed class DynamicIconService
         AppSettings settings,
         IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
         bool isDarkTheme = true,
-        bool forceRefresh = false)
+        bool forceRefresh = false,
+        IReadOnlyList<IIconContainerThemeProvider>? containerThemeProviders = null,
+        bool forceUniqueFileName = false)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(settings);
 
         List<IconSourceItem> sourceItems = CollectPreviewItems(folder.OriginalFolderPath, folder.CustomItemOrder);
         IIconLayoutRenderer renderer = ResolveRenderer(settings.IconLayoutRendererId, pluginRenderers);
+        IconContainerThemeTokens? containerTheme = ResolveContainerTheme(
+            settings.IconContainerThemeId,
+            containerThemeProviders,
+            isDarkTheme);
 
         var frames = new List<RenderedIconResult>(DefaultIconSizes.Length);
         foreach (int size in DefaultIconSizes)
         {
-            var request = new IconLayoutRequest(size, sourceItems, isDarkTheme);
+            var request = new IconLayoutRequest(size, sourceItems, isDarkTheme, containerTheme);
             frames.Add(renderer.Render(request));
         }
 
         byte[] icoBytes = IcoEncoder.Encode(frames);
         string hash = ComputeShortHash(icoBytes);
-        string newIconPath = Path.Combine(_iconsDirectory, $"{folder.Id}_{hash}.ico");
+        string fileName = forceUniqueFileName
+            ? $"{folder.Id}_{hash}_{Guid.NewGuid().ToString("N")[..6]}.ico"
+            : $"{folder.Id}_{hash}.ico";
+        string newIconPath = Path.Combine(_iconsDirectory, fileName);
 
         if (!forceRefresh &&
             string.Equals(folder.CurrentIconPath, newIconPath, StringComparison.OrdinalIgnoreCase) &&
@@ -178,6 +187,25 @@ public sealed class DynamicIconService
         }
 
         return _defaultRenderer;
+    }
+
+    private static IconContainerThemeTokens? ResolveContainerTheme(
+        string themeId,
+        IReadOnlyList<IIconContainerThemeProvider>? providers,
+        bool isDarkTheme)
+    {
+        if (providers is not null && !string.IsNullOrWhiteSpace(themeId))
+        {
+            foreach (var candidate in providers)
+            {
+                if (string.Equals(candidate.Id, themeId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return candidate.GetThemeTokens(isDarkTheme);
+                }
+            }
+        }
+
+        return null;
     }
 
     private static string ComputeShortHash(byte[] data)

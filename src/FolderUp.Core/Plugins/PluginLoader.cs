@@ -1,5 +1,6 @@
 using System.Reflection;
 using FolderUp.Abstractions.Icons;
+using FolderUp.Abstractions.Plugins;
 using FolderUp.Abstractions.Popup;
 using FolderUp.Abstractions.Theming;
 
@@ -12,16 +13,17 @@ public sealed record PluginRegistry(
     IReadOnlyList<IIconLayoutRenderer> IconRenderers,
     IReadOnlyList<IPopupItemAction> PopupActions,
     IReadOnlyList<IPopupThemeProvider> ThemeProviders,
+    IReadOnlyList<IIconContainerThemeProvider> IconContainerThemes,
     IReadOnlyList<string> LoadErrors)
 {
-    public static PluginRegistry Empty { get; } = new([], [], [], []);
+    public static PluginRegistry Empty { get; } = new([], [], [], [], []);
 
     public int TotalExtensionCount =>
-        IconRenderers.Count + PopupActions.Count + ThemeProviders.Count;
+        IconRenderers.Count + PopupActions.Count + ThemeProviders.Count + IconContainerThemes.Count;
 }
 
 /// <summary>
-/// Minimal plugin loader skeleton scanning a directory for DLLs implementing FolderUp abstractions.
+/// Minimal plugin loader scanning a directory for DLLs implementing FolderUp abstractions.
 /// </summary>
 public static class PluginLoader
 {
@@ -35,7 +37,11 @@ public static class PluginLoader
         List<IIconLayoutRenderer> iconRenderers = [];
         List<IPopupItemAction> popupActions = [];
         List<IPopupThemeProvider> themeProviders = [];
+        List<IIconContainerThemeProvider> iconContainerThemes = [];
         List<string> errors = [];
+
+        var seenRenderers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenContainerThemes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string dllPath in Directory.EnumerateFiles(pluginsDirectory, "*.dll", SearchOption.TopDirectoryOnly))
         {
@@ -51,10 +57,38 @@ public static class PluginLoader
                         continue;
                     }
 
-                    if (typeof(IIconLayoutRenderer).IsAssignableFrom(type) &&
-                        Activator.CreateInstance(type) is IIconLayoutRenderer renderer)
+                    if (typeof(IIconPlugin).IsAssignableFrom(type) &&
+                        Activator.CreateInstance(type) is IIconPlugin iconPlugin)
                     {
-                        iconRenderers.Add(renderer);
+                        foreach (IIconLayoutRenderer renderer in iconPlugin.GetLayoutRenderers())
+                        {
+                            if (renderer is not null && seenRenderers.Add(renderer.Id))
+                            {
+                                iconRenderers.Add(renderer);
+                            }
+                        }
+
+                        foreach (IIconContainerThemeProvider containerTheme in iconPlugin.GetContainerThemes())
+                        {
+                            if (containerTheme is not null && seenContainerThemes.Add(containerTheme.Id))
+                            {
+                                iconContainerThemes.Add(containerTheme);
+                            }
+                        }
+                    }
+
+                    if (typeof(IIconLayoutRenderer).IsAssignableFrom(type) &&
+                        Activator.CreateInstance(type) is IIconLayoutRenderer standaloneRenderer &&
+                        seenRenderers.Add(standaloneRenderer.Id))
+                    {
+                        iconRenderers.Add(standaloneRenderer);
+                    }
+
+                    if (typeof(IIconContainerThemeProvider).IsAssignableFrom(type) &&
+                        Activator.CreateInstance(type) is IIconContainerThemeProvider standaloneContainerTheme &&
+                        seenContainerThemes.Add(standaloneContainerTheme.Id))
+                    {
+                        iconContainerThemes.Add(standaloneContainerTheme);
                     }
 
                     if (typeof(IPopupItemAction).IsAssignableFrom(type) &&
@@ -76,7 +110,7 @@ public static class PluginLoader
             }
         }
 
-        return new PluginRegistry(iconRenderers, popupActions, themeProviders, errors);
+        return new PluginRegistry(iconRenderers, popupActions, themeProviders, iconContainerThemes, errors);
     }
 
     private static IEnumerable<Type> GetLoadableTypes(Assembly assembly)

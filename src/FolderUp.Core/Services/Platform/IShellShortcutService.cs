@@ -8,4 +8,6 @@ public interface IShellShortcutService
     void CreateOrUpdateShortcut(ShortcutDescriptor descriptor);
 
     void UpdateShortcutIcon(string shortcutPath, string iconPath, int iconIndex = 0);
+
+    string? GetShortcutIconPath(string shortcutPath) => null;
 }

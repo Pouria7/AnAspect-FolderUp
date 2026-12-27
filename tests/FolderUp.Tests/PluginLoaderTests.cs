@@ -14,6 +14,7 @@ public sealed class PluginLoaderTests
         Assert.Empty(registry.IconRenderers);
         Assert.Empty(registry.PopupActions);
         Assert.Empty(registry.ThemeProviders);
+        Assert.Empty(registry.IconContainerThemes);
         Assert.Empty(registry.LoadErrors);
         Assert.Equal(0, registry.TotalExtensionCount);
     }
@@ -30,6 +31,7 @@ public sealed class PluginLoaderTests
             Assert.Empty(registry.IconRenderers);
             Assert.Empty(registry.PopupActions);
             Assert.Empty(registry.ThemeProviders);
+            Assert.Empty(registry.IconContainerThemes);
             Assert.Empty(registry.LoadErrors);
         }
         finally
