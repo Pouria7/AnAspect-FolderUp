@@ -16,7 +16,8 @@ public sealed record IconSourceItem(
 public sealed record IconLayoutRequest(
     int CanvasSize,
     IReadOnlyList<IconSourceItem> Items,
-    bool IsDarkTheme);
+    bool IsDarkTheme,
+    IconContainerThemeTokens? ContainerTheme = null);
 
 /// <summary>
 /// Output PNG image produced by an <see cref="IIconLayoutRenderer"/>.

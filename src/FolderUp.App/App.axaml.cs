@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using FolderUp.Abstractions.Icons;
 using FolderUp.Abstractions.Theming;
 using FolderUp.App.Services;
 using FolderUp.App.ViewModels;
@@ -18,6 +19,7 @@ using FolderUp.Core.Services;
 using FolderUp.Core.Services.Platform;
 using FolderUp.Core.Storage;
 using FolderUp.Core.Watchers;
+using FolderUp.Plugins.SplitIcons;
 using FolderUp.Plugins.Taskbar;
 using FolderUp.Plugins.Taskbar.Models;
 using FolderUp.Plugins.Taskbar.Services;
@@ -38,6 +40,8 @@ public partial class App : Application
     private readonly RegistryStartupService _startupService = new();
     private readonly TaskbarGroupStore _taskbarGroupStore = new();
     private readonly InstalledAppsService _installedAppsService = new();
+    private readonly SplitIconsPlugin _splitIconsPlugin = new();
+    private readonly AdaptiveIconLayoutRenderer _defaultIconRenderer = new();
 
     private ShellIconExtractor? _iconExtractor;
     private ShellNotificationService? _notificationService;
@@ -130,6 +134,8 @@ public partial class App : Application
 
         _pluginRegistry = PluginLoader.LoadFromDirectory(AppPaths.PluginsDirectory);
         _mainViewModel.LoadedPluginCount = _pluginRegistry.TotalExtensionCount;
+        AppConfig initialConfig = _configStore.LoadAsync().GetAwaiter().GetResult();
+        _mainViewModel.SetAvailableIconLayouts(GetActiveIconRenderers(initialConfig.Settings));
 
         foreach (string error in _pluginRegistry.LoadErrors)
         {
@@ -224,11 +230,12 @@ public partial class App : Application
             {
                 AppConfig config = await _configStore.LoadAsync();
                 bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+                IReadOnlyList<IIconLayoutRenderer> activeRenderers = GetActiveIconRenderers(config.Settings);
                 foreach (ManagedFolder folder in config.Folders.Where(f => f.Status == ManagedFolderStatus.Active))
                 {
                     if (await _managedFolderService.RefreshFolderIconAsync(
                             folder.Id,
-                            _pluginRegistry.IconRenderers,
+                            activeRenderers,
                             isDark,
                             forceRefresh: true))
                     {
@@ -285,12 +292,13 @@ public partial class App : Application
 
             // Refresh icons for active folders whose contents may have changed while idle.
             int refreshedIcons = 0;
+            IReadOnlyList<IIconLayoutRenderer> activeRenderers = GetActiveIconRenderers(config.Settings);
             if (_managedFolderService is not null)
             {
                 bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
                 foreach (ManagedFolder folder in config.Folders.Where(f => f.Status == ManagedFolderStatus.Active))
                 {
-                    if (await _managedFolderService.RefreshFolderIconAsync(folder.Id, _pluginRegistry.IconRenderers, isDark))
+                    if (await _managedFolderService.RefreshFolderIconAsync(folder.Id, activeRenderers, isDark))
                     {
                         refreshedIcons++;
                     }
@@ -298,6 +306,7 @@ public partial class App : Application
             }
 
             config = await _configStore.LoadAsync();
+            activeRenderers = GetActiveIconRenderers(config.Settings);
             IReadOnlyList<DesktopCandidateViewModel> candidates = ScanDesktopCandidates(config.Folders);
             bool startupEnabled = _startupService.IsEnabled();
             string summary = $"Scanned {DateTime.Now:HH:mm:ss} — {candidates.Count} unconverted";
@@ -305,6 +314,7 @@ public partial class App : Application
             Dispatcher.UIThread.Post(() =>
             {
                 ApplyThemeMode(config.Settings.ThemeMode);
+                _mainViewModel.SetAvailableIconLayouts(activeRenderers);
                 _mainViewModel.LoadFromConfig(config, startupEnabled);
                 _mainViewModel.SetDesktopCandidates(candidates);
                 _mainViewModel.LastScanSummary = summary;
@@ -347,9 +357,11 @@ public partial class App : Application
             }
         }
 
+        IReadOnlyList<IIconLayoutRenderer> activeRenderers = GetActiveIconRenderers(config.Settings);
         Dispatcher.UIThread.Post(() =>
         {
             ApplyThemeMode(config.Settings.ThemeMode);
+            _mainViewModel.SetAvailableIconLayouts(activeRenderers);
             _mainViewModel.LoadFromConfig(config, startupEnabled);
             _mainViewModel.SetDesktopCandidates(candidates);
             _mainViewModel.SetTaskbarGroups(taskbarViewModels, preferredTaskbarGroupId);
@@ -445,7 +457,7 @@ public partial class App : Application
                 desktopPath,
                 exePath,
                 displayName: null,
-                pluginRenderers: _pluginRegistry.IconRenderers,
+                pluginRenderers: GetActiveIconRenderers(config.Settings),
                 isDarkTheme: isDark);
 
             await RefreshUiStateAsync();
@@ -551,7 +563,7 @@ public partial class App : Application
             bool recreated = await _managedFolderService.RecreateShortcutAsync(
                 folderId,
                 exePath,
-                _pluginRegistry.IconRenderers,
+                GetActiveIconRenderers(config.Settings),
                 isDark);
 
             await RefreshUiStateAsync();
@@ -574,19 +586,108 @@ public partial class App : Application
         }
     }
 
+    private IReadOnlyList<IIconLayoutRenderer> GetActiveIconRenderers(AppSettings settings)
+    {
+        var renderers = new List<IIconLayoutRenderer> { _defaultIconRenderer };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { _defaultIconRenderer.Id };
+
+        if (settings.IsPluginEnabled(SplitIconsPlugin.PluginId, _splitIconsPlugin.EnabledByDefault))
+        {
+            foreach (IIconLayoutRenderer renderer in _splitIconsPlugin.GetLayoutRenderers())
+            {
+                if (renderer is not null && seen.Add(renderer.Id))
+                {
+                    renderers.Add(renderer);
+                }
+            }
+        }
+
+        foreach (IIconLayoutRenderer renderer in _pluginRegistry.IconRenderers)
+        {
+            if (renderer is not null && seen.Add(renderer.Id))
+            {
+                renderers.Add(renderer);
+            }
+        }
+
+        return renderers;
+    }
+
     private async Task SaveSettingsAsync(AppSettings updated)
     {
         try
         {
             AppConfig config = await _configStore.LoadAsync();
+            string previousRendererId = config.Settings.IconLayoutRendererId;
+
             config.Settings.ThemeMode = updated.ThemeMode;
             config.Settings.PopupIconSize = updated.PopupIconSize;
             config.Settings.MaxVisibleItems = Math.Clamp(updated.MaxVisibleItems, 4, 36);
             config.Settings.StartWithWindows = updated.StartWithWindows;
+            config.Settings.EnabledPluginIds = updated.EnabledPluginIds ?? [];
             config.Settings.DisabledPluginIds = updated.DisabledPluginIds ?? [];
+
+            IReadOnlyList<IIconLayoutRenderer> activeRenderers = GetActiveIconRenderers(config.Settings);
+            string requestedRendererId = string.IsNullOrWhiteSpace(updated.IconLayoutRendererId)
+                ? AdaptiveIconLayoutRenderer.RendererId
+                : updated.IconLayoutRendererId;
+            string effectiveRendererId = activeRenderers.Any(
+                r => string.Equals(r.Id, requestedRendererId, StringComparison.OrdinalIgnoreCase))
+                ? requestedRendererId
+                : AdaptiveIconLayoutRenderer.RendererId;
+
+            config.Settings.IconLayoutRendererId = effectiveRendererId;
             await _configStore.SaveAsync(config);
 
-            Dispatcher.UIThread.Post(() => ApplyThemeMode(config.Settings.ThemeMode));
+            bool startupEnabled = _startupService.IsEnabled();
+            Dispatcher.UIThread.Post(() =>
+            {
+                ApplyThemeMode(config.Settings.ThemeMode);
+                _mainViewModel.SetAvailableIconLayouts(activeRenderers);
+                _mainViewModel.LoadFromConfig(config, startupEnabled);
+            });
+
+            if (!string.Equals(previousRendererId, effectiveRendererId, StringComparison.OrdinalIgnoreCase))
+            {
+                bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+                int refreshed = 0;
+
+                if (_managedFolderService is not null)
+                {
+                    foreach (ManagedFolder folder in config.Folders.Where(f => f.Status == ManagedFolderStatus.Active))
+                    {
+                        if (await _managedFolderService.RefreshFolderIconAsync(
+                                folder.Id,
+                                activeRenderers,
+                                isDark,
+                                forceRefresh: true))
+                        {
+                            refreshed++;
+                        }
+                    }
+                }
+
+                if (_taskbarGroupService is not null)
+                {
+                    IReadOnlyList<TaskbarGroup> groups = await _taskbarGroupService.GetGroupsAsync();
+                    foreach (TaskbarGroup group in groups)
+                    {
+                        if (await _taskbarGroupService.RefreshGroupIconAsync(
+                                group.Id,
+                                config.Settings,
+                                isDark,
+                                activeRenderers,
+                                forceRefresh: true))
+                        {
+                            refreshed++;
+                        }
+                    }
+                }
+
+                Dispatcher.UIThread.Post(() =>
+                    _mainViewModel.RecordInfo(
+                        $"Switched icon layout to '{effectiveRendererId}' ({refreshed} icon(s) refreshed)."));
+            }
         }
         catch (Exception ex)
         {
@@ -649,6 +750,7 @@ public partial class App : Application
         {
             var config = await _configStore.LoadAsync();
             bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+            IReadOnlyList<IIconLayoutRenderer> activeRenderers = GetActiveIconRenderers(config.Settings);
 
             if (TaskbarGroupService.IsTaskbarGroupId(folderId))
             {
@@ -658,7 +760,7 @@ public partial class App : Application
                         folderId,
                         config.Settings,
                         isDark,
-                        _pluginRegistry.IconRenderers,
+                        activeRenderers,
                         forceRefresh);
                 }
                 return;
@@ -671,7 +773,7 @@ public partial class App : Application
 
             bool updated = await _managedFolderService.RefreshFolderIconAsync(
                 folderId,
-                _pluginRegistry.IconRenderers,
+                activeRenderers,
                 isDark,
                 forceRefresh);
 
@@ -753,7 +855,7 @@ public partial class App : Application
                         path,
                         config.Settings,
                         isDark,
-                        _pluginRegistry.IconRenderers);
+                        GetActiveIconRenderers(config.Settings));
                     added++;
                 }
                 catch (Exception ex)
@@ -788,7 +890,7 @@ public partial class App : Application
         if (result.MovedCount > 0 && _managedFolderService is not null)
         {
             bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
-            await _managedFolderService.RefreshFolderIconAsync(folder.Id, _pluginRegistry.IconRenderers, isDark);
+            await _managedFolderService.RefreshFolderIconAsync(folder.Id, GetActiveIconRenderers(config.Settings), isDark);
         }
 
         Dispatcher.UIThread.Post(() =>
@@ -994,6 +1096,7 @@ public partial class App : Application
     {
         AppConfig config = await _configStore.LoadAsync();
         bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
+        IReadOnlyList<IIconLayoutRenderer> activeRenderers = GetActiveIconRenderers(config.Settings);
 
         if (TaskbarGroupService.IsTaskbarGroupId(folderId))
         {
@@ -1004,7 +1107,7 @@ public partial class App : Application
                     orderedFileNames,
                     config.Settings,
                     isDark,
-                    _pluginRegistry.IconRenderers);
+                    activeRenderers);
                 if (savedTb)
                 {
                     await RefreshUiStateAsync(folderId);
@@ -1023,7 +1126,7 @@ public partial class App : Application
         bool saved = await _managedFolderService.SaveCustomOrderAsync(
             folderId,
             orderedFileNames,
-            _pluginRegistry.IconRenderers,
+            activeRenderers,
             isDark);
 
         if (saved)
@@ -1297,7 +1400,7 @@ public partial class App : Application
                 exePath,
                 config.Settings,
                 isDark,
-                _pluginRegistry.IconRenderers);
+                GetActiveIconRenderers(config.Settings));
 
             await RefreshUiStateAsync(created.Id);
             Dispatcher.UIThread.Post(() =>
@@ -1359,7 +1462,7 @@ public partial class App : Application
                 app,
                 config.Settings,
                 isDark,
-                _pluginRegistry.IconRenderers);
+                GetActiveIconRenderers(config.Settings));
 
             await RefreshUiStateAsync(groupId);
             Dispatcher.UIThread.Post(() =>
@@ -1391,7 +1494,7 @@ public partial class App : Application
                 sourcePath,
                 config.Settings,
                 isDark,
-                _pluginRegistry.IconRenderers);
+                GetActiveIconRenderers(config.Settings));
 
             await RefreshUiStateAsync(groupId);
             Dispatcher.UIThread.Post(() =>
@@ -1423,7 +1526,7 @@ public partial class App : Application
                 itemPath,
                 config.Settings,
                 isDark,
-                _pluginRegistry.IconRenderers);
+                GetActiveIconRenderers(config.Settings));
 
             await RefreshUiStateAsync(groupId);
             Dispatcher.UIThread.Post(() =>
@@ -1454,7 +1557,7 @@ public partial class App : Application
                 groupId,
                 config.Settings,
                 isDark,
-                _pluginRegistry.IconRenderers,
+                GetActiveIconRenderers(config.Settings),
                 forceRefresh: true);
 
             await RefreshUiStateAsync(groupId);
@@ -1498,7 +1601,7 @@ public partial class App : Application
                 groupId,
                 config.Settings,
                 isDark,
-                _pluginRegistry.IconRenderers,
+                GetActiveIconRenderers(config.Settings),
                 forceRefresh: false);
 
             Process.Start(new ProcessStartInfo
