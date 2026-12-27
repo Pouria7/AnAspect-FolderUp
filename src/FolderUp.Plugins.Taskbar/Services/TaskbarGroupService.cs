@@ -21,13 +21,15 @@ public sealed class TaskbarGroupService
     private readonly DynamicIconService _iconService;
     private readonly string _groupsRootDirectory;
     private readonly string _shortcutsDirectory;
+    private readonly string _pinnedIconsDirectory;
 
     public TaskbarGroupService(
         TaskbarGroupStore store,
         IShellShortcutService shortcutService,
         DynamicIconService iconService,
         string? groupsRootDirectory = null,
-        string? shortcutsDirectory = null)
+        string? shortcutsDirectory = null,
+        string? pinnedIconsDirectory = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _shortcutService = shortcutService ?? throw new ArgumentNullException(nameof(shortcutService));
@@ -38,6 +40,9 @@ public sealed class TaskbarGroupService
         _shortcutsDirectory = string.IsNullOrWhiteSpace(shortcutsDirectory)
             ? AppPaths.TaskbarShortcutsDirectory
             : shortcutsDirectory;
+        _pinnedIconsDirectory = string.IsNullOrWhiteSpace(pinnedIconsDirectory)
+            ? AppPaths.TaskbarPinnedIconsDirectory
+            : pinnedIconsDirectory;
     }
 
     public static bool IsTaskbarGroupId(string? id)
@@ -307,6 +312,7 @@ public sealed class TaskbarGroupService
         bool isDarkTheme = true,
         IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
         bool forceRefresh = true,
+        bool forceUniqueIconFileName = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
@@ -321,13 +327,133 @@ public sealed class TaskbarGroupService
             return false;
         }
 
-        bool changed = RefreshGroupIconInternal(group, settings, isDarkTheme, pluginRenderers, forceRefresh);
+        bool changed = RefreshGroupIconInternal(
+            group,
+            settings,
+            isDarkTheme,
+            pluginRenderers,
+            forceRefresh,
+            forceUniqueIconFileName);
         if (changed)
         {
             await _store.SaveAsync(config, cancellationToken).ConfigureAwait(false);
         }
 
         return changed;
+    }
+
+    public async Task<TaskbarGroup> PrepareForPinAsync(
+        string groupId,
+        AppSettings settings,
+        bool isDarkTheme = true,
+        IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(groupId);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        TaskbarGroupConfig config = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        TaskbarGroup group = config.Groups.FirstOrDefault(g =>
+            string.Equals(g.Id, groupId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Taskbar group '{groupId}' was not found.");
+
+        RefreshGroupIconInternal(group, settings, isDarkTheme, pluginRenderers, forceRefresh: true);
+
+        group.PinRevision++;
+
+        if (!string.IsNullOrWhiteSpace(group.CurrentIconPath) && File.Exists(group.CurrentIconPath))
+        {
+            string guidDir = Path.Combine(_pinnedIconsDirectory, Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(guidDir);
+            string pinnedIconPath = Path.Combine(guidDir, $"{group.Id}.ico");
+            File.Copy(group.CurrentIconPath, pinnedIconPath, overwrite: true);
+            group.PinnedIconPath = pinnedIconPath;
+        }
+
+        await _store.SaveAsync(config, cancellationToken).ConfigureAwait(false);
+        return group;
+    }
+
+    public async Task<int> CleanupUnusedPinnedIconsAsync(
+        string? windowsUserPinnedTaskBarDir = null,
+        TimeSpan? minAge = null,
+        CancellationToken cancellationToken = default)
+    {
+        string userPinnedDir = string.IsNullOrWhiteSpace(windowsUserPinnedTaskBarDir)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "Microsoft",
+                "Internet Explorer",
+                "Quick Launch",
+                "User Pinned",
+                "TaskBar")
+            : windowsUserPinnedTaskBarDir;
+
+        if (!Directory.Exists(_pinnedIconsDirectory) || !Directory.Exists(userPinnedDir))
+        {
+            return 0;
+        }
+
+        TimeSpan effectiveMinAge = minAge ?? TimeSpan.FromMinutes(5);
+        var referencedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            foreach (string lnkPath in Directory.EnumerateFiles(userPinnedDir, "*.lnk", SearchOption.TopDirectoryOnly))
+            {
+                string? iconPath = _shortcutService.GetShortcutIconPath(lnkPath);
+                TryAddNormalizedPath(referencedPaths, iconPath);
+            }
+        }
+        catch
+        {
+            // If we cannot safely inspect User Pinned\TaskBar, do not delete anything.
+            return 0;
+        }
+
+        TaskbarGroupConfig config = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        foreach (TaskbarGroup group in config.Groups)
+        {
+            TryAddNormalizedPath(referencedPaths, group.PinnedIconPath);
+            TryAddNormalizedPath(referencedPaths, group.CurrentIconPath);
+        }
+
+        int deletedCount = 0;
+        DateTime nowUtc = DateTime.UtcNow;
+
+        foreach (string subDir in Directory.EnumerateDirectories(_pinnedIconsDirectory))
+        {
+            try
+            {
+                if ((nowUtc - Directory.GetLastWriteTimeUtc(subDir)) < effectiveMinAge)
+                {
+                    continue;
+                }
+
+                bool isReferenced = false;
+                foreach (string file in Directory.EnumerateFiles(subDir))
+                {
+                    string normalized = Path.GetFullPath(file);
+                    if (referencedPaths.Contains(normalized))
+                    {
+                        isReferenced = true;
+                        break;
+                    }
+                }
+
+                if (!isReferenced)
+                {
+                    Directory.Delete(subDir, recursive: true);
+                    deletedCount++;
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup; skip locked or inaccessible folders.
+            }
+        }
+
+        return deletedCount;
     }
 
     public async Task<bool> DeleteGroupAsync(string groupId, CancellationToken cancellationToken = default)
@@ -392,7 +518,8 @@ public sealed class TaskbarGroupService
         AppSettings settings,
         bool isDarkTheme,
         IReadOnlyList<IIconLayoutRenderer>? pluginRenderers,
-        bool forceRefresh)
+        bool forceRefresh,
+        bool forceUniqueIconFileName = false)
     {
         var adapter = new ManagedFolder
         {
@@ -410,7 +537,8 @@ public sealed class TaskbarGroupService
             settings,
             pluginRenderers,
             isDarkTheme,
-            forceRefresh);
+            forceRefresh,
+            forceUniqueFileName: forceUniqueIconFileName);
 
         group.CurrentIconPath = adapter.CurrentIconPath;
         group.LastIconUpdatedUtc = adapter.LastIconUpdatedUtc;
@@ -442,6 +570,27 @@ public sealed class TaskbarGroupService
         }
 
         return Path.Combine(directory, $"{baseName}_{Guid.NewGuid():N}{extension}");
+    }
+
+    private static void TryAddNormalizedPath(HashSet<string> set, string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            return;
+        }
+
+        try
+        {
+            string expanded = Environment.ExpandEnvironmentVariables(rawPath.Trim());
+            if (!string.IsNullOrWhiteSpace(expanded))
+            {
+                set.Add(Path.GetFullPath(expanded));
+            }
+        }
+        catch
+        {
+            // Ignore malformed icon paths from unrelated Taskbar shortcuts.
+        }
     }
 
     private static void TryDeleteFile(string? path)

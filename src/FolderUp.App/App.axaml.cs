@@ -199,6 +199,18 @@ public partial class App : Application
                 }
             }
 
+            if (_taskbarGroupService is not null)
+            {
+                try
+                {
+                    await _taskbarGroupService.CleanupUnusedPinnedIconsAsync();
+                }
+                catch
+                {
+                    // Best-effort cleanup of stale pinned icon folders.
+                }
+            }
+
             await RefreshUiStateAsync();
         }
         catch (Exception ex)
@@ -1429,6 +1441,17 @@ public partial class App : Application
         try
         {
             bool deleted = await _taskbarGroupService.DeleteGroupAsync(groupId);
+            if (deleted)
+            {
+                try
+                {
+                    await _taskbarGroupService.CleanupUnusedPinnedIconsAsync();
+                }
+                catch
+                {
+                    // Best-effort cleanup of stale pinned icon folders.
+                }
+            }
             await RefreshUiStateAsync();
             if (deleted)
             {
@@ -1558,7 +1581,8 @@ public partial class App : Application
                 config.Settings,
                 isDark,
                 GetActiveIconRenderers(config.Settings),
-                forceRefresh: true);
+                forceRefresh: true,
+                forceUniqueIconFileName: true);
 
             await RefreshUiStateAsync(groupId);
             Dispatcher.UIThread.Post(() =>
@@ -1597,12 +1621,11 @@ public partial class App : Application
         {
             AppConfig config = await _configStore.LoadAsync();
             bool isDark = ResolveIsDarkMode(config.Settings.ThemeMode);
-            await _taskbarGroupService.RefreshGroupIconAsync(
+            await _taskbarGroupService.PrepareForPinAsync(
                 groupId,
                 config.Settings,
                 isDark,
-                GetActiveIconRenderers(config.Settings),
-                forceRefresh: false);
+                GetActiveIconRenderers(config.Settings));
 
             Process.Start(new ProcessStartInfo
             {

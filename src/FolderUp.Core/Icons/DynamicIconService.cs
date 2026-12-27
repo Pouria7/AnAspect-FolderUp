@@ -46,7 +46,8 @@ public sealed class DynamicIconService
         IReadOnlyList<IIconLayoutRenderer>? pluginRenderers = null,
         bool isDarkTheme = true,
         bool forceRefresh = false,
-        IReadOnlyList<IIconContainerThemeProvider>? containerThemeProviders = null)
+        IReadOnlyList<IIconContainerThemeProvider>? containerThemeProviders = null,
+        bool forceUniqueFileName = false)
     {
         ArgumentNullException.ThrowIfNull(folder);
         ArgumentNullException.ThrowIfNull(settings);
@@ -67,7 +68,10 @@ public sealed class DynamicIconService
 
         byte[] icoBytes = IcoEncoder.Encode(frames);
         string hash = ComputeShortHash(icoBytes);
-        string newIconPath = Path.Combine(_iconsDirectory, $"{folder.Id}_{hash}.ico");
+        string fileName = forceUniqueFileName
+            ? $"{folder.Id}_{hash}_{Guid.NewGuid().ToString("N")[..6]}.ico"
+            : $"{folder.Id}_{hash}.ico";
+        string newIconPath = Path.Combine(_iconsDirectory, fileName);
 
         if (!forceRefresh &&
             string.Equals(folder.CurrentIconPath, newIconPath, StringComparison.OrdinalIgnoreCase) &&

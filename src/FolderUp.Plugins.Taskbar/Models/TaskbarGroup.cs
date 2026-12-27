@@ -19,6 +19,17 @@ public sealed class TaskbarGroup
     /// <summary>Path to the active content-hashed multi-resolution <c>.ico</c> file.</summary>
     public string? CurrentIconPath { get; set; }
 
+    /// <summary>
+    /// Path to the persistent pinned <c>.ico</c> snapshot stored inside <c>pinned-icons\&lt;guid&gt;\</c>
+    /// so Windows Taskbar never loses the icon across restarts or re-pin refreshes.
+    /// </summary>
+    public string? PinnedIconPath { get; set; }
+
+    /// <summary>
+    /// Incremented on each re-pin so Windows assigns a fresh Taskbar identity and icon cache entry.
+    /// </summary>
+    public int PinRevision { get; set; }
+
     /// <summary>Optional user-defined item ordering (filenames inside <see cref="FolderPath"/>).</summary>
     public List<string> CustomItemOrder { get; set; } = [];
 
@@ -26,7 +37,9 @@ public sealed class TaskbarGroup
 
     public DateTimeOffset? LastIconUpdatedUtc { get; set; }
 
-    public string AppUserModelId => $"AnAspect.FolderUp.Taskbar.{Id}";
+    public string AppUserModelId => PinRevision <= 0
+        ? $"AnAspect.FolderUp.Taskbar.{Id}"
+        : $"AnAspect.FolderUp.Taskbar.{Id}.r{PinRevision}";
 }
 
 public sealed class TaskbarGroupConfig

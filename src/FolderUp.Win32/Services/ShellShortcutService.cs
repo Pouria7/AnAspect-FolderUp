@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using FolderUp.Core.Services.Platform;
 using FolderUp.Win32.Native;
 
@@ -9,6 +10,7 @@ namespace FolderUp.Win32.Services;
 /// </summary>
 public sealed class ShellShortcutService : IShellShortcutService
 {
+    private const uint STGM_READ = 0x00000000;
     private const uint STGM_READWRITE = 0x00000002;
 
     public void CreateOrUpdateShortcut(ShortcutDescriptor descriptor)
@@ -109,6 +111,37 @@ public sealed class ShellShortcutService : IShellShortcutService
             link.SetIconLocation(iconPath, iconIndex);
 
             persistFile.Save(shortcutPath, fRemember: true);
+        }
+        finally
+        {
+            ReleaseComObject(comObject);
+        }
+    }
+
+    public string? GetShortcutIconPath(string shortcutPath)
+    {
+        if (string.IsNullOrWhiteSpace(shortcutPath) || !File.Exists(shortcutPath))
+        {
+            return null;
+        }
+
+        object? comObject = null;
+        try
+        {
+            comObject = new ShellLink();
+            var persistFile = (IPersistFile)comObject;
+            persistFile.Load(shortcutPath, STGM_READ);
+
+            var link = (IShellLinkW)comObject;
+            var buffer = new StringBuilder(1024);
+            link.GetIconLocation(buffer, buffer.Capacity, out _);
+
+            string iconPath = buffer.ToString().Trim();
+            return string.IsNullOrWhiteSpace(iconPath) ? null : iconPath;
+        }
+        catch
+        {
+            return null;
         }
         finally
         {
