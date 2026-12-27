@@ -85,20 +85,6 @@ Pre-built **Self-Contained ReadyToRun** packages (no .NET installation required)
 
 ---
 
-## Solution Architecture
-
-```text
-FolderUp.slnx
-├── src/
-│   ├── FolderUp.Abstractions    # Plugin contracts (navigation, icons, popup actions, themes)
-│   ├── FolderUp.Core            # Models, atomic ConfigStore, IPC, SkiaSharp icons, watchers
-│   ├── FolderUp.Plugins.Taskbar # Built-in Taskbar Groups plugin (virtual groups & taskbar pinning)
-│   ├── FolderUp.Win32           # Isolated Win32 P/Invoke & COM (IShellLinkW, IPropertyStore, IShellItemImageFactory, DWM, Registry)
-│   └── FolderUp.App             # Avalonia 12 Fluent UI, System Tray host, Acrylic popup & Settings app
-└── tests/
-    └── FolderUp.Tests           # xUnit unit & integration tests
-```
-
 ## Build from Source
 
 ```bash
