@@ -84,6 +84,7 @@ public sealed class TaskbarGroupServiceTests : IDisposable
         Assert.True(File.Exists(uwpLink));
         Assert.Contains(shortcuts.CreatedDescriptors, d =>
             string.Equals(d.ShortcutPath, uwpLink, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(d.ShellParsingName, "shell:AppsFolder\\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App", StringComparison.Ordinal) &&
             d.Arguments.Contains("shell:AppsFolder\\Microsoft.GamingApp_8wekyb3d8bbwe!Microsoft.Xbox.App", StringComparison.Ordinal));
 
         // 4. Save custom order and verify GetGroupItemPaths respects it

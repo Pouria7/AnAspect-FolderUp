@@ -147,12 +147,14 @@ public sealed class TaskbarGroupService
                 Environment.GetFolderPath(Environment.SpecialFolder.Windows),
                 "explorer.exe");
 
+            string parsingName = $"shell:AppsFolder\\{app.LaunchTarget}";
             _shortcutService.CreateOrUpdateShortcut(new ShortcutDescriptor(
                 ShortcutPath: destLinkPath,
                 TargetPath: explorerPath,
-                Arguments: $"shell:AppsFolder\\{app.LaunchTarget}",
+                Arguments: parsingName,
                 WorkingDirectory: null,
-                Description: app.DisplayName));
+                Description: app.DisplayName,
+                ShellParsingName: parsingName));
         }
         else
         {

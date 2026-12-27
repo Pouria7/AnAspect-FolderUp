@@ -15,7 +15,10 @@ public sealed class ShellShortcutService : IShellShortcutService
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.ShortcutPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.TargetPath);
+        if (string.IsNullOrWhiteSpace(descriptor.ShellParsingName))
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.TargetPath);
+        }
 
         string? directory = Path.GetDirectoryName(descriptor.ShortcutPath);
         if (!string.IsNullOrEmpty(directory))
@@ -28,12 +31,35 @@ public sealed class ShellShortcutService : IShellShortcutService
         {
             comObject = new ShellLink();
             var link = (IShellLinkW)comObject;
-            link.SetPath(descriptor.TargetPath);
-            link.SetArguments(descriptor.Arguments ?? string.Empty);
+            bool usedPidl = false;
 
-            if (!string.IsNullOrWhiteSpace(descriptor.WorkingDirectory))
+            if (!string.IsNullOrWhiteSpace(descriptor.ShellParsingName))
             {
-                link.SetWorkingDirectory(descriptor.WorkingDirectory);
+                int hr = Shell32.SHParseDisplayName(descriptor.ShellParsingName, IntPtr.Zero, out IntPtr pidl, 0, out _);
+                if (hr >= 0 && pidl != IntPtr.Zero)
+                {
+                    try
+                    {
+                        link.SetIDList(pidl);
+                        usedPidl = true;
+                    }
+                    finally
+                    {
+                        Marshal.FreeCoTaskMem(pidl);
+                    }
+                }
+            }
+
+            if (!usedPidl)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.TargetPath);
+                link.SetPath(descriptor.TargetPath);
+                link.SetArguments(descriptor.Arguments ?? string.Empty);
+
+                if (!string.IsNullOrWhiteSpace(descriptor.WorkingDirectory))
+                {
+                    link.SetWorkingDirectory(descriptor.WorkingDirectory);
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(descriptor.Description))

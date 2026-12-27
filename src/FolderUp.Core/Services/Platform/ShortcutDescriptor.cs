@@ -11,4 +11,5 @@ public sealed record ShortcutDescriptor(
     string? IconPath = null,
     int IconIndex = 0,
     string? Description = null,
-    string? AppUserModelId = null);
+    string? AppUserModelId = null,
+    string? ShellParsingName = null);

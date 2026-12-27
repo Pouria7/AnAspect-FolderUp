@@ -74,4 +74,12 @@ internal static class Shell32
 
     [DllImport("ole32.dll", PreserveSig = true)]
     internal static extern int PropVariantClear(ref PROPVARIANT pvar);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    internal static extern int SHParseDisplayName(
+        [MarshalAs(UnmanagedType.LPWStr)] string pszName,
+        IntPtr pbc,
+        out IntPtr ppidl,
+        uint sfgaoIn,
+        out uint psfgaoOut);
 }
